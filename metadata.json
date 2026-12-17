@@ -1,0 +1,6 @@
+{
+  "name": "Sandstone Tactical 3D — FPS & Python Ursina",
+  "description": "3D тактичний шутер у стилі CS2 зі снайперкою, пістолетом та ножем, плюс готовий код на Python (Ursina Engine).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
