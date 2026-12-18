@@ -47,6 +47,7 @@ export interface HudSnapshot {
   reloading: boolean;
   crouching: boolean;
   flyActive: boolean;
+  godMode: boolean;
   ammo: Record<1 | 2, { mag: number; reserve: number }>;
   hp: number;
   armor: number;
@@ -99,6 +100,7 @@ interface TacticalViewportProps {
   activeSlot: WeaponSlot;
   isModalOpen: boolean;
   flyUnlocked: boolean;
+  godModeUnlocked: boolean;
   buyRequest: { item: BuyItemId; token: number } | null;
   onPointerLockChange: (locked: boolean) => void;
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -177,6 +179,7 @@ export function TacticalViewport({
   activeSlot,
   isModalOpen,
   flyUnlocked,
+  godModeUnlocked,
   buyRequest,
   onPointerLockChange,
   onHudUpdate,
@@ -197,12 +200,16 @@ export function TacticalViewport({
   const skinsUpdateFnRef = useRef<((nextLoadout: PlayerLoadout) => void) | null>(null);
   const roomSyncFnRef = useRef<((nextRoom: RoomSnapshot | null, pid: string | null) => void) | null>(null);
   const buyItemFnRef = useRef<((item: BuyItemId) => void) | null>(null);
+  const godModeSyncFnRef = useRef<((enabled: boolean) => void) | null>(null);
 
   const modalOpenRef = useRef(isModalOpen);
   modalOpenRef.current = isModalOpen;
 
   const flyUnlockedRef = useRef(flyUnlocked);
   flyUnlockedRef.current = flyUnlocked;
+
+  const godModeUnlockedRef = useRef(godModeUnlocked);
+  godModeUnlockedRef.current = godModeUnlocked;
 
   const gameModeRef = useRef<GameMode>(gameMode);
   gameModeRef.current = gameMode;
@@ -261,6 +268,10 @@ export function TacticalViewport({
       buyItemFnRef.current?.(buyRequest.item);
     }
   }, [buyRequest]);
+
+  useEffect(() => {
+    godModeSyncFnRef.current?.(godModeUnlocked);
+  }, [godModeUnlocked]);
 
   useEffect(() => {
     if (lockRequestToken > 0 && !isModalOpen) {
@@ -743,7 +754,7 @@ export function TacticalViewport({
         if (pid && p.id === pid) {
           const teamChanged = localTeam !== p.team;
           localTeam = p.team;
-          hp = p.hp;
+          hp = godModeUnlockedRef.current ? 100 : p.hp;
           armor = p.armor;
           kills = p.kills;
           headshots = p.headshots;
@@ -775,6 +786,13 @@ export function TacticalViewport({
 
     roomSyncFnRef.current = (nextRoom, pid) => {
       applyRoomSnapshot(nextRoom, pid);
+      pushHud();
+    };
+
+    godModeSyncFnRef.current = (enabled) => {
+      if (enabled && hp < 100) {
+        hp = 100;
+      }
       pushHud();
     };
 
@@ -880,6 +898,11 @@ export function TacticalViewport({
         }
       } else if (msg.type === 'player:damaged') {
         if (msg.targetId === localPlayerIdRef.current) {
+          if (godModeUnlockedRef.current) {
+            hp = 100;
+            pushHud();
+            return;
+          }
           hp = msg.hp;
           armor = msg.armor;
           soundFX.playPlayerHurt();
@@ -894,6 +917,11 @@ export function TacticalViewport({
           }
         }
       } else if (msg.type === 'player:killed') {
+        if (msg.targetId === localPlayerIdRef.current && godModeUnlockedRef.current) {
+          hp = 100;
+          pushHud();
+          return;
+        }
         callbacksRef.current.onKill({
           id: killIdSeq++,
           weapon: msg.weapon,
@@ -981,11 +1009,12 @@ export function TacticalViewport({
         reloading: isReloading,
         crouching: isCrouching,
         flyActive: Boolean(flyUnlockedRef.current && flyActive),
+        godMode: Boolean(godModeUnlockedRef.current),
         ammo: {
           1: { ...ammoState[1] },
           2: { ...ammoState[2] },
         },
-        hp,
+        hp: godModeUnlockedRef.current ? 100 : hp,
         armor,
         money,
         heCount,
@@ -1360,7 +1389,7 @@ export function TacticalViewport({
       }
 
       const selfDist = playerPos.distanceTo(barrel.position);
-      if (selfDist < 4.8 && hp > 0 && !roundBanner) {
+      if (selfDist < 4.8 && hp > 0 && !roundBanner && !godModeUnlockedRef.current) {
         const rawSelf = Math.round(46 * (1 - selfDist / 4.8));
         if (rawSelf > 4) {
           if (currentMode === 'training') {
@@ -2919,7 +2948,7 @@ export function TacticalViewport({
               ? target
               : target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.5));
             spawnTracer(origin, endPt, 0xff7b54, 0.09);
-            if (hitPlayer && hp > 0 && !roundBanner) {
+            if (hitPlayer && hp > 0 && !roundBanner && !godModeUnlockedRef.current) {
               const rawDmg = 14 + Math.floor(Math.random() * 8);
               const absorbed = armor > 0 ? Math.round(rawDmg * 0.45) : 0;
               armor = Math.max(0, armor - absorbed);
@@ -2948,6 +2977,7 @@ export function TacticalViewport({
             pitch,
             isCrouching,
             currentSlot,
+            godModeUnlockedRef.current,
           );
         }
       }

@@ -28,6 +28,7 @@ export interface RoomPlayerSnapshot {
   kills: number;
   headshots: number;
   damageDealt: number;
+  godMode?: boolean;
 }
 
 export interface RoomSnapshot {
@@ -82,6 +83,7 @@ export type ClientToServerMessage =
       pitch: number;
       crouching: boolean;
       slot: WeaponSlot;
+      godMode?: boolean;
     }
   | {
       type: 'player:shoot';

@@ -1,14 +1,21 @@
 import { useState } from 'react';
-import { CheckCircle2, Feather, Ticket, X } from 'lucide-react';
+import { CheckCircle2, Feather, HeartHandshake, Ticket, X } from 'lucide-react';
 
 interface PromoModalProps {
   open: boolean;
   flyUnlocked: boolean;
+  godModeUnlocked: boolean;
   onRedeem: (code: string) => { ok: boolean; message: string };
   onClose: () => void;
 }
 
-export function PromoModal({ open, flyUnlocked, onRedeem, onClose }: PromoModalProps) {
+export function PromoModal({
+  open,
+  flyUnlocked,
+  godModeUnlocked,
+  onRedeem,
+  onClose,
+}: PromoModalProps) {
   const [codeInput, setCodeInput] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -118,6 +125,24 @@ export function PromoModal({ open, flyUnlocked, onRedeem, onClose }: PromoModalP
                   <span className="font-mono font-bold text-amber-300">[WASD]</span> — політ ·{' '}
                   <span className="font-mono font-bold text-amber-300">[Shift]</span> — прискорення
                 </div>
+              </div>
+            </div>
+          )}
+
+          {godModeUnlocked && (
+            <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-emerald-300">
+                  <HeartHandshake className="w-4 h-4" />
+                  <span>Безкінечне HP активне</span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Розблоковано
+                </span>
+              </div>
+              <div className="text-xs text-stone-300">
+                Постріли ботів, вибухи бочок та ворожі влучання не зменшують ваше здоров’я.
               </div>
             </div>
           )}

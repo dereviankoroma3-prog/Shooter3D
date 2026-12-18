@@ -50,6 +50,7 @@ interface GameWebsiteProps {
   copiedCode: boolean;
   loadout: PlayerLoadout;
   flyUnlocked: boolean;
+  godModeUnlocked: boolean;
   mpState: {
     status: ConnectionStatus;
     playerId: string | null;
@@ -81,6 +82,7 @@ export function GameWebsite({
   copiedCode,
   loadout,
   flyUnlocked,
+  godModeUnlocked,
   mpState,
   onSelectMode,
   onSelectMap,
@@ -155,7 +157,7 @@ export function GameWebsite({
               type="button"
               onClick={onOpenPromos}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                flyUnlocked
+                flyUnlocked || godModeUnlocked
                   ? 'bg-sky-500/15 border-sky-400/40 text-sky-300 hover:bg-sky-500/25'
                   : 'bg-stone-900 border-white/15 text-stone-200 hover:bg-stone-800'
               }`}

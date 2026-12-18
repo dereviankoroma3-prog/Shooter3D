@@ -474,6 +474,7 @@ class MultiplayerClient {
     pitch: number,
     crouching: boolean,
     slot: WeaponSlot,
+    godMode?: boolean,
   ) {
     if (!this.room) return;
     this.sendReliableOrActive({
@@ -485,6 +486,7 @@ class MultiplayerClient {
       pitch,
       crouching,
       slot,
+      godMode: Boolean(godMode),
     });
   }
 

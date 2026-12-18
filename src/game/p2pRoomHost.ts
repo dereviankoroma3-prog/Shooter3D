@@ -390,12 +390,13 @@ export class P2PRoomHost {
       if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Number.isFinite(msg.z)) return;
       if (!Number.isFinite(msg.yaw) || !Number.isFinite(msg.pitch)) return;
       player.x = Math.max(-95, Math.min(95, msg.x));
-      player.y = Math.max(-2, Math.min(12, msg.y));
+      player.y = Math.max(-2, Math.min(46, msg.y));
       player.z = Math.max(-95, Math.min(95, msg.z));
       player.yaw = msg.yaw;
       player.pitch = msg.pitch;
       player.crouching = Boolean(msg.crouching);
       player.slot = sanitizeSlot(msg.slot);
+      player.godMode = Boolean(msg.godMode);
       this.broadcast(
         {
           type: 'player:moved',
@@ -449,6 +450,18 @@ export class P2PRoomHost {
       if (!target || !target.alive || target.team === player.team) return;
       const rawDmg = Number.isFinite(msg.damage) ? Math.max(1, Math.min(300, Math.round(msg.damage))) : 0;
       if (rawDmg <= 0) return;
+
+      if (target.godMode) {
+        target.hp = 100;
+        this.broadcast({
+          type: 'player:damaged',
+          targetId: target.id,
+          attackerId: player.id,
+          hp: 100,
+          armor: target.armor,
+        });
+        return;
+      }
 
       const pen =
         typeof msg.armorPen === 'number' && Number.isFinite(msg.armorPen)

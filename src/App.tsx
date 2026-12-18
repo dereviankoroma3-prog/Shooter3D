@@ -42,14 +42,22 @@ import { ConnectionStatus, mpClient } from './game/multiplayerClient';
 const LOADOUT_STORAGE_KEY = 'cs2_tactical_loadout_v1';
 const PROMO_STORAGE_KEY = 'cs2_tactical_promos_v1';
 
-function loadSavedFlyUnlocked(): boolean {
+interface SavedPromos {
+  flyUnlocked: boolean;
+  godModeUnlocked: boolean;
+}
+
+function loadSavedPromos(): SavedPromos {
   try {
     const raw = localStorage.getItem(PROMO_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { flyUnlocked?: unknown };
-    return parsed.flyUnlocked === true;
+    if (!raw) return { flyUnlocked: false, godModeUnlocked: false };
+    const parsed = JSON.parse(raw) as { flyUnlocked?: unknown; godModeUnlocked?: unknown };
+    return {
+      flyUnlocked: parsed.flyUnlocked === true,
+      godModeUnlocked: parsed.godModeUnlocked === true,
+    };
   } catch {
-    return false;
+    return { flyUnlocked: false, godModeUnlocked: false };
   }
 }
 
@@ -84,6 +92,7 @@ const INITIAL_HUD: HudSnapshot = {
   reloading: false,
   crouching: false,
   flyActive: false,
+  godMode: false,
   ammo: {
     1: { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart },
     2: { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart },
@@ -150,7 +159,8 @@ export default function App() {
   const [buyModalOpen, setBuyModalOpen] = useState(false);
   const [skinsModalOpen, setSkinsModalOpen] = useState(false);
   const [promoModalOpen, setPromoModalOpen] = useState(false);
-  const [flyUnlocked, setFlyUnlocked] = useState<boolean>(loadSavedFlyUnlocked);
+  const [flyUnlocked, setFlyUnlocked] = useState<boolean>(() => loadSavedPromos().flyUnlocked);
+  const [godModeUnlocked, setGodModeUnlocked] = useState<boolean>(() => loadSavedPromos().godModeUnlocked);
   const [scoreboardOpen, setScoreboardOpen] = useState(false);
   const [buyRequest, setBuyRequest] = useState<{ item: BuyItemId; token: number } | null>(null);
   const [muted, setMuted] = useState(false);
@@ -418,6 +428,17 @@ export default function App() {
     setPromoModalOpen(true);
   };
 
+  const savePromos = (nextFly: boolean, nextGod: boolean) => {
+    try {
+      localStorage.setItem(
+        PROMO_STORAGE_KEY,
+        JSON.stringify({ flyUnlocked: nextFly, godModeUnlocked: nextGod }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const handleRedeemPromo = (rawCode: string): { ok: boolean; message: string } => {
     const clean = rawCode.trim();
     if (!clean) {
@@ -426,16 +447,23 @@ export default function App() {
     if (clean === '4445') {
       const already = flyUnlocked;
       setFlyUnlocked(true);
-      try {
-        localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify({ flyUnlocked: true }));
-      } catch {
-        // Ignore storage errors
-      }
+      savePromos(true, godModeUnlocked);
       return {
         ok: true,
         message: already
           ? 'Промокод 4445 вже активовано — функція Fly доступна (клавіша Num).'
           : 'Промокод 4445 активовано! Функцію Fly розблоковано — перемикайте клавішею Num.',
+      };
+    }
+    if (clean === '2027') {
+      const already = godModeUnlocked;
+      setGodModeUnlocked(true);
+      savePromos(flyUnlocked, true);
+      return {
+        ok: true,
+        message: already
+          ? 'Промокод 2027 вже активовано — безкінечне HP активне.'
+          : 'Промокод 2027 активовано! Безкінечне HP увімкнено.',
       };
     }
     return { ok: false, message: 'Невірний промокод. Перевірте код і спробуйте ще раз.' };
@@ -554,6 +582,7 @@ export default function App() {
           copiedCode={copiedCode}
           loadout={loadout}
           flyUnlocked={flyUnlocked}
+          godModeUnlocked={godModeUnlocked}
           mpState={mpState}
           onSelectMode={handleSelectMode}
           onSelectMap={setSelectedMap}
@@ -583,6 +612,7 @@ export default function App() {
             activeSlot={selectedSlot}
             isModalOpen={anyModalOpen}
             flyUnlocked={flyUnlocked}
+            godModeUnlocked={godModeUnlocked}
             buyRequest={buyRequest}
             onPointerLockChange={setIsLocked}
             onHudUpdate={handleHudUpdate}
@@ -970,10 +1000,14 @@ export default function App() {
                 <div className="text-[11px] text-stone-400">HP</div>
                 <div
                   className={`font-display text-2xl font-bold leading-none mt-1 ${
-                    hud.hp <= 30 ? 'text-red-400' : 'text-stone-100'
+                    godModeUnlocked || hud.godMode
+                      ? 'text-emerald-400'
+                      : hud.hp <= 30
+                        ? 'text-red-400'
+                        : 'text-stone-100'
                   }`}
                 >
-                  {hud.hp}
+                  {godModeUnlocked || hud.godMode ? '∞' : hud.hp}
                 </div>
               </div>
               <div className="h-7 w-px bg-white/10" />
@@ -1173,7 +1207,7 @@ export default function App() {
                       type="button"
                       onClick={openPromoModal}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                        flyUnlocked
+                        flyUnlocked || godModeUnlocked
                           ? 'bg-sky-500/15 border-sky-400/40 text-sky-300 hover:bg-sky-500/25'
                           : 'bg-stone-800 border-white/10 text-stone-100 hover:bg-stone-700'
                       }`}
@@ -1361,6 +1395,7 @@ export default function App() {
       <PromoModal
         open={promoModalOpen}
         flyUnlocked={flyUnlocked}
+        godModeUnlocked={godModeUnlocked}
         onRedeem={handleRedeemPromo}
         onClose={() => setPromoModalOpen(false)}
       />
