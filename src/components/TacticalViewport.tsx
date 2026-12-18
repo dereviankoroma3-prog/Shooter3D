@@ -15,9 +15,19 @@ import {
   applyWeaponSkins,
   createWeaponViewmodels,
   GrenadeType,
+  setWeaponVariantVisibility,
   WEAPON_CONFIGS,
   WeaponSlot,
 } from '../game/weapons';
+import {
+  getWeaponVariant,
+  PRIMARY_WEAPONS,
+  PrimaryWeaponId,
+  PurchasableWeaponId,
+  SECONDARY_WEAPONS,
+  SecondaryWeaponId,
+  WeaponSoundId,
+} from '../game/weaponCatalog';
 import {
   applyDifficultyToBots,
   createBots,
@@ -47,6 +57,8 @@ export interface HudSnapshot {
   mode: GameMode;
   team: TeamId;
   slot: WeaponSlot;
+  primaryWeapon: PrimaryWeaponId;
+  secondaryWeapon: SecondaryWeaponId;
   scoped: boolean;
   reloading: boolean;
   crouching: boolean;
@@ -390,6 +402,9 @@ export function TacticalViewport({
     const textures = createMapTextures(maxAniso);
 
     const viewmodels = createWeaponViewmodels(isSoftwareGl);
+    let activePrimary: PrimaryWeaponId = 'aw9';
+    let activeSecondary: SecondaryWeaponId = 'p226';
+    setWeaponVariantVisibility(viewmodels, activePrimary, activeSecondary);
     applyWeaponSkins(viewmodels, loadout.weaponSkins);
     applyCharacterSkinToHands(viewmodels, loadout.characterSkin);
     camera.add(viewmodels.root);
@@ -552,8 +567,47 @@ export function TacticalViewport({
     const barrelTimers: number[] = [];
 
     const ammoState: Record<1 | 2, { mag: number; reserve: number }> = {
-      1: { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart },
-      2: { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart },
+      1: { mag: PRIMARY_WEAPONS[activePrimary].magSize, reserve: PRIMARY_WEAPONS[activePrimary].reserveStart },
+      2: { mag: SECONDARY_WEAPONS[activeSecondary].magSize, reserve: SECONDARY_WEAPONS[activeSecondary].reserveStart },
+    };
+
+    const playVariantSound = (sound: WeaponSoundId) => {
+      switch (sound) {
+        case 'sniper':
+          soundFX.playSniperShot();
+          break;
+        case 'rifle':
+          soundFX.playRifleShot();
+          break;
+        case 'silenced':
+          soundFX.playSilencedShot();
+          break;
+        case 'smg':
+          soundFX.playSMGShot();
+          break;
+        case 'shotgun':
+          soundFX.playShotgunShot();
+          break;
+        case 'lmg':
+          soundFX.playLmgShot();
+          break;
+        case 'deagle':
+          soundFX.playDeagleShot();
+          break;
+        case 'pistol':
+        default:
+          soundFX.playPistolShot();
+          break;
+      }
+    };
+
+    const hideAllVariantFlashes = () => {
+      (Object.keys(viewmodels.variantFlashes.primary) as PrimaryWeaponId[]).forEach((id) => {
+        viewmodels.variantFlashes.primary[id].visible = false;
+      });
+      (Object.keys(viewmodels.variantFlashes.secondary) as SecondaryWeaponId[]).forEach((id) => {
+        viewmodels.variantFlashes.secondary[id].visible = false;
+      });
     };
 
     const tracers: TracerEffect[] = [];
@@ -650,8 +704,8 @@ export function TacticalViewport({
       roundEndCooldown = 0;
       isReloading = false;
       reloadElapsed = 0;
-      ammoState[1] = { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart };
-      ammoState[2] = { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart };
+      ammoState[1] = { mag: PRIMARY_WEAPONS[activePrimary].magSize, reserve: PRIMARY_WEAPONS[activePrimary].reserveStart };
+      ammoState[2] = { mag: SECONDARY_WEAPONS[activeSecondary].magSize, reserve: SECONDARY_WEAPONS[activeSecondary].reserveStart };
       playerPos.copy(tacticalMap.playerSpawn);
       playerVel.set(0, 0, 0);
       yaw = Math.PI;
@@ -876,8 +930,8 @@ export function TacticalViewport({
         prePlantSlot = null;
         viewmodels.parts.updateC4Display('', false);
         defuseProgress = 0;
-        ammoState[1] = { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart };
-        ammoState[2] = { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart };
+        ammoState[1] = { mag: PRIMARY_WEAPONS[activePrimary].magSize, reserve: PRIMARY_WEAPONS[activePrimary].reserveStart };
+        ammoState[2] = { mag: SECONDARY_WEAPONS[activeSecondary].magSize, reserve: SECONDARY_WEAPONS[activeSecondary].reserveStart };
         soundFX.playRoundChime(true);
         pushHud();
       } else if (msg.type === 'bomb:exploded') {
@@ -1032,6 +1086,8 @@ export function TacticalViewport({
         mode: currentMode,
         team: localTeam,
         slot: currentSlot,
+        primaryWeapon: activePrimary,
+        secondaryWeapon: activeSecondary,
         scoped: isScoped,
         reloading: isReloading,
         crouching: isCrouching,
@@ -1129,7 +1185,41 @@ export function TacticalViewport({
     syncSlotItemVisibility();
 
     buyItemFnRef.current = (item: BuyItemId) => {
-      if (item === 'armor' && money >= 1000 && armor < 100) {
+      if (item.startsWith('weapon:')) {
+        const weaponId = item.slice('weapon:'.length) as PurchasableWeaponId;
+        if (weaponId in PRIMARY_WEAPONS) {
+          const pid = weaponId as PrimaryWeaponId;
+          const spec = PRIMARY_WEAPONS[pid];
+          if (pid === activePrimary) return;
+          if (spec.price > 0 && money < spec.price) return;
+          money -= spec.price;
+          activePrimary = pid;
+          ammoState[1] = { mag: spec.magSize, reserve: spec.reserveStart };
+          setWeaponVariantVisibility(viewmodels, activePrimary, activeSecondary);
+          currentSlot = 1;
+          isReloading = false;
+          reloadElapsed = 0;
+          boltCycleTimer = 0;
+          equipAnim = 0.85;
+          isScoped = false;
+        } else if (weaponId in SECONDARY_WEAPONS) {
+          const sid = weaponId as SecondaryWeaponId;
+          const spec = SECONDARY_WEAPONS[sid];
+          if (sid === activeSecondary) return;
+          if (spec.price > 0 && money < spec.price) return;
+          money -= spec.price;
+          activeSecondary = sid;
+          ammoState[2] = { mag: spec.magSize, reserve: spec.reserveStart };
+          setWeaponVariantVisibility(viewmodels, activePrimary, activeSecondary);
+          currentSlot = 2;
+          isReloading = false;
+          reloadElapsed = 0;
+          equipAnim = 0.8;
+          isScoped = false;
+        } else {
+          return;
+        }
+      } else if (item === 'armor' && money >= 1000 && armor < 100) {
         money -= 1000;
         armor = 100;
       } else if (item === 'he' && money >= 300 && heCount < 1) {
@@ -1143,8 +1233,8 @@ export function TacticalViewport({
         flashCount += 1;
       } else if (item === 'ammo' && money >= 150) {
         money -= 150;
-        ammoState[1] = { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart };
-        ammoState[2] = { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart };
+        ammoState[1] = { mag: PRIMARY_WEAPONS[activePrimary].magSize, reserve: PRIMARY_WEAPONS[activePrimary].reserveStart };
+        ammoState[2] = { mag: SECONDARY_WEAPONS[activeSecondary].magSize, reserve: SECONDARY_WEAPONS[activeSecondary].reserveStart };
       } else {
         return;
       }
@@ -1173,7 +1263,8 @@ export function TacticalViewport({
     };
 
     const setScoped = (next: boolean) => {
-      const target = next && currentSlot === 1 && !isReloading;
+      const canScope = currentSlot === 1 && PRIMARY_WEAPONS[activePrimary].canScope;
+      const target = next && canScope && !isReloading;
       if (target === isScoped) return;
       isScoped = target;
       syncSlotItemVisibility();
@@ -1205,13 +1296,15 @@ export function TacticalViewport({
 
     const startReload = () => {
       if ((currentSlot !== 1 && currentSlot !== 2) || isReloading) return;
-      const cfg = WEAPON_CONFIGS[currentSlot];
+      const variant = getWeaponVariant(currentSlot, activePrimary, activeSecondary);
       const st = ammoState[currentSlot];
-      if (st.mag >= cfg.magSize || st.reserve <= 0) return;
+      const magSize = variant ? variant.magSize : WEAPON_CONFIGS[currentSlot].magSize;
+      const reloadTime = variant ? variant.reloadTime : WEAPON_CONFIGS[currentSlot].reloadTime;
+      if (st.mag >= magSize || st.reserve <= 0) return;
       setScoped(false);
       isReloading = true;
       reloadElapsed = 0;
-      reloadDuration = cfg.reloadTime;
+      reloadDuration = reloadTime;
       soundFX.playReload();
       pushHud();
     };
@@ -1489,6 +1582,14 @@ export function TacticalViewport({
         return;
       }
       const cfg = WEAPON_CONFIGS[currentSlot];
+      const variant = getWeaponVariant(currentSlot, activePrimary, activeSecondary);
+      const weaponDamage = variant ? variant.damage : cfg.damage;
+      const weaponHeadMult = variant ? variant.headMultiplier : cfg.headMultiplier;
+      const weaponArmorPen = variant ? variant.armorPen : cfg.armorPen;
+      const weaponRange = variant ? variant.range : cfg.range;
+      const weaponLabel = variant ? variant.shortLabel : cfg.shortLabel;
+      const weaponCooldown = variant ? variant.cooldown : cfg.cooldown;
+      const pellets = variant ? variant.pellets : 1;
 
       // Ensure camera matrix matches latest mouse yaw/pitch before raycasting
       _euler.set(pitch + recoilPitch, yaw + recoilYaw, cameraRoll, 'YXZ');
@@ -1503,29 +1604,38 @@ export function TacticalViewport({
           return;
         }
         st.mag -= 1;
-        fireCooldown = cfg.cooldown;
+        fireCooldown = weaponCooldown;
         flashTimer = 0.05;
-        viewmodels.muzzleFlashes[currentSlot].visible = !isScoped;
-
-        if (currentSlot === 1) {
-          recoilPitch = 0.052;
-          recoilYaw = (Math.random() - 0.5) * 0.012;
-          recoilZ = 0.16;
-          recoilRotX = 0.28;
-          boltCycleTimer = 0.92;
-          shellEjectedForShot = false;
-          soundFX.playSniperShot();
-          if (isScoped) {
-            setScoped(false);
+        hideAllVariantFlashes();
+        if (!isScoped) {
+          if (currentSlot === 1) {
+            viewmodels.variantFlashes.primary[activePrimary].visible = true;
+          } else {
+            viewmodels.variantFlashes.secondary[activeSecondary].visible = true;
           }
-        } else {
-          recoilPitch = 0.019;
-          recoilYaw = (Math.random() - 0.5) * 0.008;
-          recoilZ = 0.07;
-          recoilRotX = 0.16;
-          slideBlowback = 1.0;
-          ejectBrassShell();
-          soundFX.playPistolShot();
+        }
+
+        if (variant) {
+          recoilPitch = variant.recoilPitch;
+          recoilYaw = (Math.random() - 0.5) * variant.recoilYaw;
+          recoilZ = variant.recoilZ;
+          recoilRotX = variant.recoilRotX;
+          playVariantSound(variant.sound);
+
+          if (currentSlot === 1) {
+            if (activePrimary === 'aw9') {
+              boltCycleTimer = 0.92;
+              shellEjectedForShot = false;
+              if (isScoped) {
+                setScoped(false);
+              }
+            } else {
+              ejectBrassShell();
+            }
+          } else {
+            slideBlowback = 1.0;
+            ejectBrassShell();
+          }
         }
         pushHud();
       } else {
@@ -1535,196 +1645,249 @@ export function TacticalViewport({
         fireCooldown = isHeavyKnife ? 0.65 : cfg.cooldown;
       }
 
-      // CS2 Movement Inaccuracy Spread
+      const baseDir = new THREE.Vector3();
       _rayOrigin.copy(camera.position);
-      camera.getWorldDirection(_rayDir);
-      if (currentSlot !== 3) {
-        const moveSpeed = Math.hypot(playerVel.x, playerVel.z);
-        let spread = currentSlot === 1 ? (isScoped ? 0.0002 : 0.011) : 0.0014;
-        if (!grounded) spread += 0.052;
-        else if (moveSpeed > 2.4) spread += moveSpeed * 0.0038;
-        if (isCrouching) spread *= 0.45;
-        _rayDir.x += (Math.random() - 0.5) * spread;
-        _rayDir.y += (Math.random() - 0.5) * spread;
-        _rayDir.z += (Math.random() - 0.5) * spread;
-        _rayDir.normalize();
-      }
+      camera.getWorldDirection(baseDir);
 
-      raycaster.set(_rayOrigin, _rayDir);
-      raycaster.near = 0.05;
-      raycaster.far = cfg.range;
-
-      const worldHits = raycaster.intersectObjects(tacticalMap.shootableWorldMeshes, false);
-      const activeWorldHit = worldHits.find((h) => {
-        const bid = h.object.userData?.barrelId as string | undefined;
-        if (!bid) return true;
-        const barrel = tacticalMap.barrels.find((b) => b.id === bid);
-        return Boolean(barrel && !barrel.exploded);
-      });
-      const worldDist = activeWorldHit ? activeWorldHit.distance : cfg.range;
-
-      let hitPoint = _rayOrigin.clone().addScaledVector(_rayDir, worldDist);
+      // Accumulate pellet hits so shotguns play one crisp hitmarker/sound and apply combined damage
+      const botDmgMap = new Map<number, { dmg: number; head: boolean }>();
+      const rpDmgMap = new Map<string, { dmg: number; head: boolean; zone: string }>();
       let didHitTarget = false;
-      let hitEnemyOrBarrel = false;
+      let anyHeadshot = false;
+      let firstHitPoint: THREE.Vector3 | null = null;
 
+      // Pre-collect alive hit meshes once per trigger pull
+      const aliveBotMeshes: THREE.Mesh[] = [];
+      const enemyPlayerMeshes: THREE.Mesh[] = [];
       if (currentMode === 'training') {
-        const aliveHitMeshes: THREE.Mesh[] = [];
         bots.forEach((b) => {
           if (b.alive) {
             b.group.updateMatrixWorld(true);
-            aliveHitMeshes.push(...b.hitMeshes);
+            aliveBotMeshes.push(...b.hitMeshes);
           }
         });
-        const botHits = raycaster.intersectObjects(aliveHitMeshes, false);
-        const bestBotHit = pickPrioritizedHit(botHits, 'botId');
-
-        if (bestBotHit && bestBotHit.distance <= worldDist) {
-          hitPoint = bestBotHit.point.clone();
-          const botId = bestBotHit.object.userData.botId as number;
-          const isHead = Boolean(bestBotHit.object.userData.isHead);
-          const bot = bots[botId];
-          if (bot && bot.alive) {
-            didHitTarget = true;
-            hitEnemyOrBarrel = true;
-            const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : cfg.damage;
-            const finalDmg = Math.round(isHead ? baseDmg * cfg.headMultiplier : baseDmg);
-            spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
-            soundFX.playHit(isHead);
-            callbacksRef.current.onHitMarker(isHead);
-            applyBotDamage(bot, finalDmg, isHead, cfg.shortLabel);
-          }
-        } else if (currentSlot === 3) {
-          // Knife melee cone sweep fallback for bots when slashing in close range
-          let closestBot: TacticalBot | null = null;
-          let closestBotDist = cfg.range;
-          for (const b of bots) {
-            if (!b.alive) continue;
-            const bCenter = new THREE.Vector3(b.group.position.x, b.group.position.y + 1.15, b.group.position.z);
-            const toBot = bCenter.sub(_rayOrigin);
-            const dist = toBot.length();
-            if (dist <= closestBotDist && dist > 0.1) {
-              toBot.divideScalar(dist);
-              if (toBot.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
-                closestBot = b;
-                closestBotDist = dist;
-              }
-            }
-          }
-          if (closestBot) {
-            didHitTarget = true;
-            hitEnemyOrBarrel = true;
-            const baseDmg = isHeavyKnife ? 105 : cfg.damage;
-            soundFX.playHit(false);
-            callbacksRef.current.onHitMarker(false);
-            applyBotDamage(closestBot, baseDmg, false, cfg.shortLabel);
-          }
-        }
       } else {
-        // Multiplayer enemy hit detection
-        const enemyHitMeshes: THREE.Mesh[] = [];
         for (const rp of remotePlayers.values()) {
           if (rp.alive && rp.team !== localTeam) {
             rp.group.updateMatrixWorld(true);
-            enemyHitMeshes.push(...rp.hitMeshes);
+            enemyPlayerMeshes.push(...rp.hitMeshes);
           }
         }
-        const playerHits = raycaster.intersectObjects(enemyHitMeshes, false);
-        const bestPlayerHit = pickPrioritizedHit(playerHits, 'playerId');
+      }
 
-        if (bestPlayerHit && bestPlayerHit.distance <= worldDist) {
-          hitPoint = bestPlayerHit.point.clone();
-          const targetId = bestPlayerHit.object.userData.playerId as string;
-          const isHead = Boolean(bestPlayerHit.object.userData.isHead);
-          const rp = remotePlayers.get(targetId);
-          if (rp && rp.alive) {
+      const moveSpeed = Math.hypot(playerVel.x, playerVel.z);
+      let baseSpread = variant ? (isScoped && variant.canScope ? 0.0002 : variant.baseSpread) : 0;
+      if (currentSlot !== 3) {
+        if (!grounded) baseSpread += 0.052;
+        else if (moveSpeed > 2.4) baseSpread += moveSpeed * 0.0038;
+        if (isCrouching) baseSpread *= 0.45;
+      }
+
+      const tracerColor = variant ? variant.tracerColor : 0xffd166;
+      const tracerLife = variant ? variant.tracerLife : 0.08;
+      const tracerStartBase = camera.position.clone().add(new THREE.Vector3(0, -0.08, 0));
+
+      for (let p = 0; p < pellets; p++) {
+        _rayDir.copy(baseDir);
+        if (currentSlot !== 3) {
+          _rayDir.x += (Math.random() - 0.5) * baseSpread;
+          _rayDir.y += (Math.random() - 0.5) * baseSpread;
+          _rayDir.z += (Math.random() - 0.5) * baseSpread;
+          _rayDir.normalize();
+        }
+
+        raycaster.set(_rayOrigin, _rayDir);
+        raycaster.near = 0.05;
+        raycaster.far = weaponRange;
+
+        const worldHits = raycaster.intersectObjects(tacticalMap.shootableWorldMeshes, false);
+        const activeWorldHit = worldHits.find((h) => {
+          const bid = h.object.userData?.barrelId as string | undefined;
+          if (!bid) return true;
+          const barrel = tacticalMap.barrels.find((b) => b.id === bid);
+          return Boolean(barrel && !barrel.exploded);
+        });
+        const worldDist = activeWorldHit ? activeWorldHit.distance : weaponRange;
+
+        let hitPoint = _rayOrigin.clone().addScaledVector(_rayDir, worldDist);
+        let hitEnemyOrBarrel = false;
+
+        if (currentMode === 'training') {
+          const botHits = raycaster.intersectObjects(aliveBotMeshes, false);
+          const bestBotHit = pickPrioritizedHit(botHits, 'botId');
+
+          if (bestBotHit && bestBotHit.distance <= worldDist) {
+            hitPoint = bestBotHit.point.clone();
+            const botId = bestBotHit.object.userData.botId as number;
+            const isHead = Boolean(bestBotHit.object.userData.isHead);
+            const bot = bots[botId];
+            if (bot && bot.alive) {
+              didHitTarget = true;
+              hitEnemyOrBarrel = true;
+              if (isHead) anyHeadshot = true;
+              const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : weaponDamage;
+              const finalDmg = Math.round(isHead ? baseDmg * weaponHeadMult : baseDmg);
+              const prev = botDmgMap.get(botId);
+              if (prev) {
+                prev.dmg += finalDmg;
+                prev.head = prev.head || isHead;
+              } else {
+                botDmgMap.set(botId, { dmg: finalDmg, head: isHead });
+              }
+              spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
+            }
+          } else if (currentSlot === 3 && p === 0) {
+            let closestBot: TacticalBot | null = null;
+            let closestBotDist = weaponRange;
+            for (const b of bots) {
+              if (!b.alive) continue;
+              const bCenter = new THREE.Vector3(b.group.position.x, b.group.position.y + 1.15, b.group.position.z);
+              const toBot = bCenter.sub(_rayOrigin);
+              const dist = toBot.length();
+              if (dist <= closestBotDist && dist > 0.1) {
+                toBot.divideScalar(dist);
+                if (toBot.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
+                  closestBot = b;
+                  closestBotDist = dist;
+                }
+              }
+            }
+            if (closestBot) {
+              didHitTarget = true;
+              hitEnemyOrBarrel = true;
+              const baseDmg = isHeavyKnife ? 105 : weaponDamage;
+              botDmgMap.set(closestBot.id, { dmg: baseDmg, head: false });
+            }
+          }
+        } else {
+          const playerHits = raycaster.intersectObjects(enemyPlayerMeshes, false);
+          const bestPlayerHit = pickPrioritizedHit(playerHits, 'playerId');
+
+          if (bestPlayerHit && bestPlayerHit.distance <= worldDist) {
+            hitPoint = bestPlayerHit.point.clone();
+            const targetId = bestPlayerHit.object.userData.playerId as string;
+            const isHead = Boolean(bestPlayerHit.object.userData.isHead);
+            const rp = remotePlayers.get(targetId);
+            if (rp && rp.alive) {
+              didHitTarget = true;
+              hitEnemyOrBarrel = true;
+              if (isHead) anyHeadshot = true;
+              const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : weaponDamage;
+              const finalDmg = Math.round(isHead ? baseDmg * weaponHeadMult : baseDmg);
+              const targetZone = tacticalMap.zoneResolver(rp.group.position.x, rp.group.position.z);
+              const prev = rpDmgMap.get(targetId);
+              if (prev) {
+                prev.dmg += finalDmg;
+                prev.head = prev.head || isHead;
+              } else {
+                rpDmgMap.set(targetId, { dmg: finalDmg, head: isHead, zone: targetZone });
+              }
+              spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
+            }
+          } else if (currentSlot === 3 && p === 0) {
+            let closestRp: RemotePlayerEntity | null = null;
+            let closestDist = weaponRange;
+            for (const rp of remotePlayers.values()) {
+              if (!rp.alive || rp.team === localTeam) continue;
+              const pCenter = new THREE.Vector3(rp.group.position.x, rp.group.position.y + 1.1, rp.group.position.z);
+              const toP = pCenter.sub(_rayOrigin);
+              const dist = toP.length();
+              if (dist <= closestDist && dist > 0.1) {
+                toP.divideScalar(dist);
+                if (toP.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
+                  closestRp = rp;
+                  closestDist = dist;
+                }
+              }
+            }
+            if (closestRp) {
+              didHitTarget = true;
+              hitEnemyOrBarrel = true;
+              const baseDmg = isHeavyKnife ? 105 : weaponDamage;
+              const targetZone = tacticalMap.zoneResolver(closestRp.group.position.x, closestRp.group.position.z);
+              rpDmgMap.set(closestRp.id, { dmg: baseDmg, head: false, zone: targetZone });
+            }
+          }
+        }
+
+        // Check barrel hit (gunshot or knife direct hit or close knife slash sweep)
+        if (!hitEnemyOrBarrel) {
+          const hitBarrelId = activeWorldHit?.object.userData?.barrelId as string | undefined;
+          if (hitBarrelId) {
             didHitTarget = true;
             hitEnemyOrBarrel = true;
-            const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : cfg.damage;
-            const finalDmg = Math.round(isHead ? baseDmg * cfg.headMultiplier : baseDmg);
-            spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
-            soundFX.playHit(isHead);
-            callbacksRef.current.onHitMarker(isHead);
-            const targetZone = tacticalMap.zoneResolver(rp.group.position.x, rp.group.position.z);
-            mpClient.sendHit(targetId, finalDmg, isHead, cfg.shortLabel, targetZone, cfg.armorPen);
-          }
-        } else if (currentSlot === 3) {
-          let closestRp: RemotePlayerEntity | null = null;
-          let closestDist = cfg.range;
-          for (const rp of remotePlayers.values()) {
-            if (!rp.alive || rp.team === localTeam) continue;
-            const pCenter = new THREE.Vector3(rp.group.position.x, rp.group.position.y + 1.1, rp.group.position.z);
-            const toP = pCenter.sub(_rayOrigin);
-            const dist = toP.length();
-            if (dist <= closestDist && dist > 0.1) {
-              toP.divideScalar(dist);
-              if (toP.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
-                closestRp = rp;
-                closestDist = dist;
+            detonateBarrel(hitBarrelId, true);
+          } else if (currentSlot === 3 && p === 0) {
+            for (const b of tacticalMap.barrels) {
+              if (b.exploded) continue;
+              const toBarrel = b.position.clone().sub(_rayOrigin);
+              const dist = toBarrel.length();
+              if (dist <= 3.1 && dist > 0.1) {
+                toBarrel.divideScalar(dist);
+                if (toBarrel.dot(_rayDir) > 0.78) {
+                  didHitTarget = true;
+                  hitEnemyOrBarrel = true;
+                  detonateBarrel(b.id, true);
+                  break;
+                }
               }
             }
           }
-          if (closestRp) {
-            didHitTarget = true;
-            hitEnemyOrBarrel = true;
-            const baseDmg = isHeavyKnife ? 105 : cfg.damage;
-            soundFX.playHit(false);
-            callbacksRef.current.onHitMarker(false);
-            const targetZone = tacticalMap.zoneResolver(closestRp.group.position.x, closestRp.group.position.z);
-            mpClient.sendHit(closestRp.id, baseDmg, false, cfg.shortLabel, targetZone, cfg.armorPen);
-          }
+        }
+
+        if (!hitEnemyOrBarrel && activeWorldHit && currentSlot !== 3) {
+          const normal = activeWorldHit.face ? activeWorldHit.face.normal.clone() : new THREE.Vector3(0, 1, 0);
+          spawnImpactSparks(activeWorldHit.point, normal, false);
+        }
+
+        if (!firstHitPoint) {
+          firstHitPoint = hitPoint.clone();
+        }
+
+        if (currentSlot !== 3 && !isScoped) {
+          const tracerStart = tracerStartBase.clone().addScaledVector(_rayDir, 0.5);
+          spawnTracer(tracerStart, hitPoint, tracerColor, tracerLife);
         }
       }
 
-      // Check barrel hit (gunshot or knife direct hit or close knife slash sweep)
-      if (!hitEnemyOrBarrel) {
-        const hitBarrelId = activeWorldHit?.object.userData?.barrelId as string | undefined;
-        if (hitBarrelId) {
-          didHitTarget = true;
-          hitEnemyOrBarrel = true;
-          if (currentSlot === 3) callbacksRef.current.onHitMarker(false);
-          detonateBarrel(hitBarrelId, true);
-        } else if (currentSlot === 3) {
-          for (const b of tacticalMap.barrels) {
-            if (b.exploded) continue;
-            const toBarrel = b.position.clone().sub(_rayOrigin);
-            const dist = toBarrel.length();
-            if (dist <= 3.1 && dist > 0.1) {
-              toBarrel.divideScalar(dist);
-              if (toBarrel.dot(_rayDir) > 0.78) {
-                didHitTarget = true;
-                hitEnemyOrBarrel = true;
-                callbacksRef.current.onHitMarker(false);
-                detonateBarrel(b.id, true);
-                break;
-              }
-            }
+      // Apply accumulated damage & play single hitmarker/audio feedback per shot
+      if (currentMode === 'training') {
+        botDmgMap.forEach(({ dmg, head }, botId) => {
+          const bot = bots[botId];
+          if (bot && bot.alive) {
+            applyBotDamage(bot, dmg, head, weaponLabel);
           }
+        });
+      } else {
+        rpDmgMap.forEach(({ dmg, head, zone }, targetId) => {
+          mpClient.sendHit(targetId, dmg, head, weaponLabel, zone, weaponArmorPen);
+        });
+      }
+
+      if (didHitTarget && currentSlot !== 3) {
+        soundFX.playHit(anyHeadshot);
+        callbacksRef.current.onHitMarker(anyHeadshot);
+      } else if (didHitTarget && currentSlot === 3) {
+        if (botDmgMap.size > 0 || rpDmgMap.size > 0) {
+          soundFX.playHit(anyHeadshot);
         }
+        callbacksRef.current.onHitMarker(anyHeadshot);
       }
 
-      if (!hitEnemyOrBarrel && activeWorldHit && currentSlot !== 3) {
-        const normal = activeWorldHit.face ? activeWorldHit.face.normal.clone() : new THREE.Vector3(0, 1, 0);
-        spawnImpactSparks(activeWorldHit.point, normal, false);
-      }
-
-      const tracerStart = camera.position
-        .clone()
-        .addScaledVector(_rayDir, 0.5)
-        .add(new THREE.Vector3(0, -0.08, 0));
+      const shootOrigin = tracerStartBase.clone().addScaledVector(baseDir, 0.5);
+      const shootTarget = firstHitPoint ?? _rayOrigin.clone().addScaledVector(baseDir, weaponRange);
 
       if (currentMode === 'match') {
         mpClient.sendShoot(
           currentSlot,
-          { x: tracerStart.x, y: tracerStart.y, z: tracerStart.z },
-          { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z },
+          { x: shootOrigin.x, y: shootOrigin.y, z: shootOrigin.z },
+          { x: shootTarget.x, y: shootTarget.y, z: shootTarget.z },
           isScoped,
         );
       }
 
       if (currentSlot === 3) {
         soundFX.playKnifeSlash(didHitTarget);
-      } else if (!isScoped) {
-        spawnTracer(tracerStart, hitPoint, currentSlot === 1 ? 0xffe49e : 0xffd166, currentSlot === 1 ? 0.16 : 0.08);
       }
     };
 
@@ -1824,7 +1987,7 @@ export function TacticalViewport({
         mousePrimaryHeld = true;
         fireWeapon(false);
       } else if (e.button === 2) {
-        if (currentSlot === 1) setScoped(!isScoped);
+        if (currentSlot === 1 && PRIMARY_WEAPONS[activePrimary].canScope) setScoped(!isScoped);
         else if (currentSlot === 3) fireWeapon(true);
         else if (currentSlot === 5) cycleActiveGrenade();
       }
@@ -2222,8 +2385,7 @@ export function TacticalViewport({
       if (flashTimer > 0) {
         flashTimer -= dt;
         if (flashTimer <= 0) {
-          viewmodels.muzzleFlashes[1].visible = false;
-          viewmodels.muzzleFlashes[2].visible = false;
+          hideAllVariantFlashes();
         }
       }
 
@@ -2282,6 +2444,21 @@ export function TacticalViewport({
 
       // C4 Planting (T) & Defusing (CT)
       const locked = document.pointerLockElement === canvas && !modalOpenRef.current;
+
+      // Full-auto firing for rifles, SMG, and LMG while holding LMB
+      if (
+        locked &&
+        mousePrimaryHeld &&
+        !isReloading &&
+        fireCooldown <= 0 &&
+        (currentSlot === 1 || currentSlot === 2)
+      ) {
+        const heldVariant = getWeaponVariant(currentSlot, activePrimary, activeSecondary);
+        if (heldVariant?.autoFire) {
+          fireWeapon(false);
+        }
+      }
+
       const nearSite = getNearbySite();
       const nearBomb = isNearPlantedBomb();
 
@@ -2376,9 +2553,10 @@ export function TacticalViewport({
       if (isReloading) {
         reloadElapsed += dt;
         if (reloadElapsed >= reloadDuration && (currentSlot === 1 || currentSlot === 2)) {
-          const cfg = WEAPON_CONFIGS[currentSlot];
+          const variant = getWeaponVariant(currentSlot, activePrimary, activeSecondary);
+          const magSize = variant ? variant.magSize : WEAPON_CONFIGS[currentSlot].magSize;
           const st = ammoState[currentSlot];
-          const need = cfg.magSize - st.mag;
+          const need = magSize - st.mag;
           const take = Math.min(need, st.reserve);
           st.mag += take;
           st.reserve -= take;
@@ -2397,6 +2575,8 @@ export function TacticalViewport({
       let strafeInput = 0;
       if (locked && hp > 0 && bombState !== 'planting' && defuseProgress === 0) {
         const cfg = WEAPON_CONFIGS[currentSlot];
+        const moveVariant = getWeaponVariant(currentSlot, activePrimary, activeSecondary);
+        const baseMoveSpeed = moveVariant ? moveVariant.moveSpeed : cfg.moveSpeed;
         const isBoostOrWalk = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
         const speed = isFlyMode
           ? isScoped
@@ -2404,7 +2584,7 @@ export function TacticalViewport({
             : isBoostOrWalk
               ? 24.0
               : 15.0
-          : cfg.moveSpeed * (isScoped ? 0.52 : isCrouching ? 0.54 : isBoostOrWalk ? 0.58 : 1.0);
+          : baseMoveSpeed * (isScoped ? 0.52 : isCrouching ? 0.54 : isBoostOrWalk ? 0.58 : 1.0);
 
         _forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
         _right.set(Math.cos(yaw), 0, -Math.sin(yaw));

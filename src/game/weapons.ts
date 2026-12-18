@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CharacterSkinId, getCharacterSkin, getWeaponSkin, WeaponSkinId } from './skins';
+import { createExtraWeaponModels, ExtraWeaponModelPack } from './extraWeaponModels';
+import { PrimaryWeaponId, SecondaryWeaponId } from './weaponCatalog';
 
 export type WeaponSlot = 1 | 2 | 3 | 4 | 5;
 export type GrenadeType = 'he' | 'smoke' | 'flash';
@@ -144,6 +146,27 @@ export interface WeaponViewmodels {
     grenadePinRing: THREE.Mesh;
   };
   skinMats: Record<1 | 2 | 3, SkinnableWeaponMaterials>;
+  variantModels: {
+    primary: Record<PrimaryWeaponId, THREE.Group>;
+    secondary: Record<SecondaryWeaponId, THREE.Group>;
+  };
+  variantFlashes: {
+    primary: Record<PrimaryWeaponId, THREE.Mesh>;
+    secondary: Record<SecondaryWeaponId, THREE.Mesh>;
+  };
+}
+
+export function setWeaponVariantVisibility(
+  viewmodels: WeaponViewmodels,
+  primaryId: PrimaryWeaponId,
+  secondaryId: SecondaryWeaponId,
+) {
+  (Object.keys(viewmodels.variantModels.primary) as PrimaryWeaponId[]).forEach((id) => {
+    viewmodels.variantModels.primary[id].visible = id === primaryId;
+  });
+  (Object.keys(viewmodels.variantModels.secondary) as SecondaryWeaponId[]).forEach((id) => {
+    viewmodels.variantModels.secondary[id].visible = id === secondaryId;
+  });
 }
 
 export function applyWeaponSkins(
@@ -661,9 +684,28 @@ export function createWeaponViewmodels(isSoftwareGl: boolean): WeaponViewmodels 
 
   grenadeSlot.add(grenadeRig);
 
+  const primarySlotGroup = new THREE.Group();
+  primarySlotGroup.add(sniper);
+  const secondarySlotGroup = new THREE.Group();
+  secondarySlotGroup.visible = false;
+  pistol.visible = true;
+  secondarySlotGroup.add(pistol);
+
+  const extraModels: ExtraWeaponModelPack = createExtraWeaponModels(
+    sniperPrimary,
+    sniperSecondary,
+    sniperAccent,
+    pistolPrimary,
+    pistolSecondary,
+    pistolAccent,
+    flashMat,
+  );
+  (Object.values(extraModels.primaryModels) as THREE.Group[]).forEach((m) => primarySlotGroup.add(m));
+  (Object.values(extraModels.secondaryModels) as THREE.Group[]).forEach((m) => secondarySlotGroup.add(m));
+
   root.add(armsContainer);
-  root.add(sniper);
-  root.add(pistol);
+  root.add(primarySlotGroup);
+  root.add(secondarySlotGroup);
   root.add(knife);
   root.add(bombSlot);
   root.add(grenadeSlot);
@@ -671,13 +713,33 @@ export function createWeaponViewmodels(isSoftwareGl: boolean): WeaponViewmodels 
   return {
     root,
     models: {
-      1: sniper,
-      2: pistol,
+      1: primarySlotGroup,
+      2: secondarySlotGroup,
       3: knife,
       4: bombSlot,
       5: grenadeSlot,
     },
     muzzleFlashes: { 1: sniperFlash, 2: pistolFlash },
+    variantModels: {
+      primary: {
+        aw9: sniper,
+        ...extraModels.primaryModels,
+      },
+      secondary: {
+        p226: pistol,
+        ...extraModels.secondaryModels,
+      },
+    },
+    variantFlashes: {
+      primary: {
+        aw9: sniperFlash,
+        ...extraModels.primaryFlashes,
+      },
+      secondary: {
+        p226: pistolFlash,
+        ...extraModels.secondaryFlashes,
+      },
+    },
     arms: {
       container: armsContainer,
       left: leftArm,

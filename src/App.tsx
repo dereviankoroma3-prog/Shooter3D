@@ -35,6 +35,7 @@ import {
   getBotDifficultyConfig,
 } from './game/botNeuralNet';
 import { WEAPON_CONFIGS, WeaponSlot } from './game/weapons';
+import { PRIMARY_WEAPONS, SECONDARY_WEAPONS } from './game/weaponCatalog';
 import { soundFX } from './game/sound';
 import {
   DEFAULT_LOADOUT,
@@ -107,6 +108,8 @@ const INITIAL_HUD: HudSnapshot = {
   mode: 'training',
   team: 'T',
   slot: 1,
+  primaryWeapon: 'aw9',
+  secondaryWeapon: 'p226',
   scoped: false,
   reloading: false,
   crouching: false,
@@ -1105,13 +1108,17 @@ export default function App() {
                   const cfg = WEAPON_CONFIGS[slot];
                   const active = hud.slot === slot;
                   const slotLabel =
-                    slot === 4
-                      ? hud.team === 'CT'
-                        ? 'Сапер'
-                        : 'Бомба C4'
-                      : slot === 5
-                        ? `Гранати (${totalGrenades})`
-                        : cfg.shortLabel;
+                    slot === 1
+                      ? PRIMARY_WEAPONS[hud.primaryWeapon].shortLabel
+                      : slot === 2
+                        ? SECONDARY_WEAPONS[hud.secondaryWeapon].shortLabel
+                        : slot === 4
+                          ? hud.team === 'CT'
+                            ? 'Сапер'
+                            : 'Бомба C4'
+                          : slot === 5
+                            ? `Гранати (${totalGrenades})`
+                            : cfg.shortLabel;
                   const mutedSlot =
                     (slot === 4 && hud.team === 'T' && !hud.c4Available) ||
                     (slot === 5 && totalGrenades === 0);
@@ -1141,7 +1148,11 @@ export default function App() {
                     ? `${hud.team === 'CT' ? 'Саперний набір · [E] або ЛКМ біля C4' : 'Бомба C4 · [E] або ЛКМ на пленті'}${hud.crouching ? ' · Присід' : ''}`
                     : hud.slot === 5
                       ? `Гранати · ЛКМ кидок · ПКМ / [5] зміна${hud.crouching ? ' · Присід' : ''}`
-                      : `${WEAPON_CONFIGS[hud.slot].name} · ${activeWeaponSkin?.name ?? ''}${hud.crouching ? ' · Присід' : ''}`}
+                      : hud.slot === 1
+                        ? `${PRIMARY_WEAPONS[hud.primaryWeapon].name} · ${activeWeaponSkin?.name ?? ''}${hud.crouching ? ' · Присід' : ''}`
+                        : hud.slot === 2
+                          ? `${SECONDARY_WEAPONS[hud.secondaryWeapon].name} · ${activeWeaponSkin?.name ?? ''}${hud.crouching ? ' · Присід' : ''}`
+                          : `${WEAPON_CONFIGS[hud.slot].name} · ${activeWeaponSkin?.name ?? ''}${hud.crouching ? ' · Присід' : ''}`}
                 </div>
                 <div className="font-display text-xl font-bold text-amber-400 leading-tight mt-0.5">
                   {ammoText}
@@ -1474,6 +1485,8 @@ export default function App() {
           heCount: hud.heCount,
           smokeCount: hud.smokeCount,
           flashCount: hud.flashCount,
+          primaryWeapon: hud.primaryWeapon,
+          secondaryWeapon: hud.secondaryWeapon,
         }}
         onBuy={handleBuyItem}
         onClose={() => setBuyModalOpen(false)}
