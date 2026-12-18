@@ -6,6 +6,7 @@ import {
   CloudFog,
   Code2,
   Copy,
+  Cpu,
   Crosshair,
   Feather,
   Flame,
@@ -28,6 +29,11 @@ import { SkinsModal } from './components/SkinsModal';
 import { PromoModal } from './components/PromoModal';
 import { GameWebsite } from './components/GameWebsite';
 import { MapId, MAPS_META } from './game/map';
+import {
+  BOT_DIFFICULTIES,
+  BotDifficultyId,
+  getBotDifficultyConfig,
+} from './game/botNeuralNet';
 import { WEAPON_CONFIGS, WeaponSlot } from './game/weapons';
 import { soundFX } from './game/sound';
 import {
@@ -41,6 +47,19 @@ import { ConnectionStatus, mpClient } from './game/multiplayerClient';
 
 const LOADOUT_STORAGE_KEY = 'cs2_tactical_loadout_v1';
 const PROMO_STORAGE_KEY = 'cs2_tactical_promos_v1';
+const BOT_DIFFICULTY_STORAGE_KEY = 'cs2_tactical_bot_diff_v1';
+
+function loadSavedBotDifficulty(): BotDifficultyId {
+  try {
+    const raw = localStorage.getItem(BOT_DIFFICULTY_STORAGE_KEY);
+    if (raw === 'easy' || raw === 'medium' || raw === 'hard' || raw === 'neuro') {
+      return raw;
+    }
+    return 'medium';
+  } catch {
+    return 'medium';
+  }
+}
 
 interface SavedPromos {
   flyUnlocked: boolean;
@@ -120,6 +139,8 @@ const INITIAL_HUD: HudSnapshot = {
   plantedSite: null,
   botsAlive: 5,
   botsTotal: 5,
+  botDifficulty: 'medium',
+  neuralGen: 1,
   tAlive: 1,
   ctAlive: 5,
   roundBanner: null,
@@ -140,6 +161,7 @@ export default function App() {
   const [inArena, setInArena] = useState(false);
   const [gameMode, setGameMode] = useState<GameMode>('training');
   const [selectedMap, setSelectedMap] = useState<MapId>('sandstone');
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficultyId>(loadSavedBotDifficulty);
   const [selectedSlot, setSelectedSlot] = useState<WeaponSlot>(1);
   const [loadout, setLoadout] = useState<PlayerLoadout>(loadSavedLoadout);
   const [preferredTeam, setPreferredTeam] = useState<TeamId>('T');
@@ -193,6 +215,15 @@ export default function App() {
       }
     });
     return unsub;
+  }, []);
+
+  const handleBotDifficultyChange = useCallback((next: BotDifficultyId) => {
+    setBotDifficulty(next);
+    try {
+      localStorage.setItem(BOT_DIFFICULTY_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const handleLoadoutChange = useCallback((next: PlayerLoadout) => {
@@ -583,10 +614,12 @@ export default function App() {
           loadout={loadout}
           flyUnlocked={flyUnlocked}
           godModeUnlocked={godModeUnlocked}
+          botDifficulty={botDifficulty}
           mpState={mpState}
           onSelectMode={handleSelectMode}
           onSelectMap={setSelectedMap}
           onSelectTeam={setPreferredTeam}
+          onSelectBotDifficulty={handleBotDifficultyChange}
           onJoinCodeChange={setJoinCodeInput}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
@@ -613,6 +646,7 @@ export default function App() {
             isModalOpen={anyModalOpen}
             flyUnlocked={flyUnlocked}
             godModeUnlocked={godModeUnlocked}
+            botDifficulty={botDifficulty}
             buyRequest={buyRequest}
             onPointerLockChange={setIsLocked}
             onHudUpdate={handleHudUpdate}
@@ -794,7 +828,9 @@ export default function App() {
                 <span className="font-display text-sm font-bold text-stone-100">{currentMapMeta.name}</span>
                 <span aria-hidden="true" className="text-stone-500">·</span>
                 <span className={gameMode === 'match' && mpState.room ? 'font-mono text-emerald-400' : 'text-amber-400'}>
-                  {gameMode === 'match' && mpState.room ? `Кімната ${mpState.room.code}` : 'Тренування'}
+                  {gameMode === 'match' && mpState.room
+                    ? `Кімната ${mpState.room.code}`
+                    : `Тренування · ${getBotDifficultyConfig(botDifficulty).shortLabel} (Ген. ${hud.neuralGen})`}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-stone-300 mt-0.5 tabular-nums">
@@ -1277,6 +1313,42 @@ export default function App() {
                     </div>
                   </button>
                 </div>
+
+                {gameMode === 'training' && (
+                  <div className="mt-3 rounded-lg bg-stone-900/80 border border-stone-800 p-3">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-200">
+                        <Cpu className="w-3.5 h-3.5 text-amber-400" />
+                        Складність нейромережі ботів
+                      </span>
+                      <span className="text-[11px] font-mono text-stone-400">
+                        Покоління (Ген.): {hud.neuralGen}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {BOT_DIFFICULTIES.map((diff) => {
+                        const active = botDifficulty === diff.id;
+                        return (
+                          <button
+                            key={diff.id}
+                            type="button"
+                            onClick={() => handleBotDifficultyChange(diff.id)}
+                            className={`rounded-md border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                              active
+                                ? diff.borderActiveClass
+                                : 'border-stone-800 bg-stone-950/60 hover:border-stone-600'
+                            }`}
+                          >
+                            <div className={`text-xs font-bold ${active ? diff.accentClass : 'text-stone-200'}`}>
+                              {diff.label}
+                            </div>
+                            <div className="text-[10px] font-mono text-stone-400">{diff.shortLabel}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {gameMode === 'match' && !mpState.room && (
                   <div className="mt-3 rounded-lg bg-stone-900/80 border border-stone-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-300">

@@ -19,12 +19,16 @@ import {
   WeaponSlot,
 } from '../game/weapons';
 import {
+  applyDifficultyToBots,
   createBots,
+  evolveBotsAfterRound,
+  recordBotNeuralDamage,
   resetBotsForRound,
   SmokeCloud,
   TacticalBot,
   updateBotsCombat,
 } from '../game/bots';
+import { BotDifficultyId } from '../game/botNeuralNet';
 import {
   createRemotePlayerEntity,
   disposeRemotePlayerEntity,
@@ -72,6 +76,8 @@ export interface HudSnapshot {
   plantedSite: 'A' | 'B' | null;
   botsAlive: number;
   botsTotal: number;
+  botDifficulty: BotDifficultyId;
+  neuralGen: number;
   tAlive: number;
   ctAlive: number;
   roundBanner: { winner: TeamId; reason: string } | null;
@@ -101,6 +107,7 @@ interface TacticalViewportProps {
   isModalOpen: boolean;
   flyUnlocked: boolean;
   godModeUnlocked: boolean;
+  botDifficulty: BotDifficultyId;
   buyRequest: { item: BuyItemId; token: number } | null;
   onPointerLockChange: (locked: boolean) => void;
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -180,6 +187,7 @@ export function TacticalViewport({
   isModalOpen,
   flyUnlocked,
   godModeUnlocked,
+  botDifficulty,
   buyRequest,
   onPointerLockChange,
   onHudUpdate,
@@ -201,6 +209,7 @@ export function TacticalViewport({
   const roomSyncFnRef = useRef<((nextRoom: RoomSnapshot | null, pid: string | null) => void) | null>(null);
   const buyItemFnRef = useRef<((item: BuyItemId) => void) | null>(null);
   const godModeSyncFnRef = useRef<((enabled: boolean) => void) | null>(null);
+  const difficultySyncFnRef = useRef<((next: BotDifficultyId) => void) | null>(null);
 
   const modalOpenRef = useRef(isModalOpen);
   modalOpenRef.current = isModalOpen;
@@ -210,6 +219,9 @@ export function TacticalViewport({
 
   const godModeUnlockedRef = useRef(godModeUnlocked);
   godModeUnlockedRef.current = godModeUnlocked;
+
+  const botDifficultyRef = useRef<BotDifficultyId>(botDifficulty);
+  botDifficultyRef.current = botDifficulty;
 
   const gameModeRef = useRef<GameMode>(gameMode);
   gameModeRef.current = gameMode;
@@ -272,6 +284,10 @@ export function TacticalViewport({
   useEffect(() => {
     godModeSyncFnRef.current?.(godModeUnlocked);
   }, [godModeUnlocked]);
+
+  useEffect(() => {
+    difficultySyncFnRef.current?.(botDifficulty);
+  }, [botDifficulty]);
 
   useEffect(() => {
     if (lockRequestToken > 0 && !isModalOpen) {
@@ -641,7 +657,7 @@ export function TacticalViewport({
       yaw = Math.PI;
       pitch = 0;
       if (currentMode === 'training') {
-        resetBotsForRound(bots);
+        resetBotsForRound(bots, botDifficultyRef.current);
       } else {
         bots.forEach((b) => {
           b.alive = false;
@@ -669,6 +685,7 @@ export function TacticalViewport({
         scene.remove(b.group);
         b.torsoMat.dispose();
         b.headMat.dispose();
+        b.visorMat.dispose();
       });
 
       currentMapId = nextId;
@@ -683,7 +700,7 @@ export function TacticalViewport({
       hemiLight.color.setHex(atm.hemiSky);
       hemiLight.groundColor.setHex(atm.hemiGround);
 
-      const builtBots = createBots(scene, tacticalMap.botSpawns);
+      const builtBots = createBots(scene, tacticalMap.botSpawns, botDifficultyRef.current);
       bots = builtBots.bots;
       allHitMeshes = builtBots.allHitMeshes;
 
@@ -794,6 +811,14 @@ export function TacticalViewport({
       godModeActive = enabled;
       if (enabled && hp > 0 && hp < 100) {
         hp = 100;
+      }
+      pushHud();
+    };
+
+    difficultySyncFnRef.current = (nextDiff) => {
+      applyDifficultyToBots(bots, nextDiff);
+      if (currentMode === 'training') {
+        resetRound(true);
       }
       pushHud();
     };
@@ -1039,6 +1064,8 @@ export function TacticalViewport({
         plantedSite,
         botsAlive,
         botsTotal: bots.length,
+        botDifficulty: botDifficultyRef.current,
+        neuralGen: bots.length > 0 ? bots[0].brain.generation : 1,
         tAlive,
         ctAlive,
         roundBanner,
@@ -1137,6 +1164,9 @@ export function TacticalViewport({
       } else {
         ctScore += 1;
         money = Math.min(16000, money + 1900);
+      }
+      if (currentMode === 'training' && bots.length > 0) {
+        evolveBotsAfterRound(bots, winner === 'CT', botDifficultyRef.current);
       }
       soundFX.playRoundChime(winner === 'T');
       pushHud();
@@ -1318,6 +1348,7 @@ export function TacticalViewport({
       bot.flinchAmount = isHead ? 1.35 : 0.85;
       bot.torsoMat.emissive.setHex(0xffffff);
       bot.headMat.emissive.setHex(0xffffff);
+      recordBotNeuralDamage(bot, bot.hp <= 0, botDifficultyRef.current);
 
       if (bot.hp <= 0) {
         bot.alive = false;
@@ -2944,25 +2975,28 @@ export function TacticalViewport({
       }
 
       if (currentMode === 'training') {
-        // Bot Combat AI (shoots back, rushes C4)
+        // Neural Network Bot Combat AI (MLP 8->10->5, online adaptation, C4 rush)
         updateBotsCombat(
           bots,
           dt,
           playerPos,
+          playerVel,
+          yaw,
           hp > 0 && !roundBanner,
           bombState === 'planted' ? plantedWorldPos : null,
           tacticalMap.shootableWorldMeshes,
           tacticalMap.colliders,
           tacticalMap.ramps,
           smokeClouds,
-          (_bot, origin, target, hitPlayer) => {
+          botDifficultyRef.current,
+          (_bot, origin, target, hitPlayer, damage) => {
             soundFX.playPistolShot(0.42);
             const endPt = hitPlayer
               ? target
               : target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.5));
             spawnTracer(origin, endPt, 0xff7b54, 0.09);
             if (hitPlayer && hp > 0 && !roundBanner && !(godModeUnlockedRef.current && godModeActive)) {
-              const rawDmg = 14 + Math.floor(Math.random() * 8);
+              const rawDmg = damage;
               const absorbed = armor > 0 ? Math.round(rawDmg * 0.45) : 0;
               armor = Math.max(0, armor - absorbed);
               hp = Math.max(0, hp - (rawDmg - absorbed));

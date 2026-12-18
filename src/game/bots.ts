@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 import { BotSpawnConfig, BoxCollider, RampCollider } from './map';
+import {
+  adaptNeuralBrain,
+  BotDifficultyConfig,
+  BotDifficultyId,
+  BotNeuralBrain,
+  createNeuralBrain,
+  evaluateNeuralBrain,
+  evolveNeuralBrain,
+  getBotDifficultyConfig,
+} from './botNeuralNet';
 
 export interface TacticalBot {
   id: number;
@@ -12,12 +22,17 @@ export interface TacticalBot {
   hitMeshes: THREE.Mesh[];
   hp: number;
   maxHp: number;
+  baseSpeed: number;
   speed: number;
   spawn: BotSpawnConfig;
   phase: number;
   vy: number;
   strafeDir: number;
   stuckTimer: number;
+  flipCooldown: number;
+  reactionTimer: number;
+  sawPlayerLastFrame: boolean;
+  crouchAmount: number;
   flashTimer: number;
   flinchAmount: number;
   blindTimer: number;
@@ -28,26 +43,32 @@ export interface TacticalBot {
   deathFallDir: number;
   torsoMat: THREE.MeshStandardMaterial;
   headMat: THREE.MeshStandardMaterial;
+  visorMat: THREE.MeshStandardMaterial;
   alive: boolean;
+  brain: BotNeuralBrain;
+  lastOutputs: {
+    movePush: number;
+    strafeIntensity: number;
+    shootDrive: number;
+    crouchDodge: number;
+  };
 }
 
-export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
+export function createBots(
+  scene: THREE.Scene,
+  spawns: BotSpawnConfig[],
+  difficulty: BotDifficultyId = 'medium',
+): {
   bots: TacticalBot[];
   allHitMeshes: THREE.Mesh[];
 } {
+  const diffCfg = getBotDifficultyConfig(difficulty);
   const bots: TacticalBot[] = [];
   const allHitMeshes: THREE.Mesh[] = [];
 
   const legMat = new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.78, metalness: 0.1 });
   const gunMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.35, metalness: 0.85 });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    roughness: 0.15,
-    metalness: 0.85,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.45,
-  });
-    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcf56 });
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcf56 });
   const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
   const legsHitGeo = new THREE.BoxGeometry(0.68, 0.74, 0.44);
   const torsoHitGeo = new THREE.BoxGeometry(0.86, 0.74, 0.50);
@@ -61,7 +82,7 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     group.add(bodyPivot);
 
     const torsoMat = new THREE.MeshStandardMaterial({
-      color: 0x2b4560,
+      color: diffCfg.torsoTint,
       roughness: 0.65,
       metalness: 0.18,
     });
@@ -69,6 +90,13 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
       color: 0x2f353d,
       roughness: 0.48,
       metalness: 0.42,
+    });
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: diffCfg.visorColor,
+      roughness: 0.15,
+      metalness: 0.85,
+      emissive: diffCfg.visorEmissive,
+      emissiveIntensity: difficulty === 'neuro' ? 0.95 : 0.52,
     });
 
     const leftLegPivot = new THREE.Group();
@@ -146,6 +174,8 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     const hitMeshes = [headHitbox, torsoHitbox, legsHitbox];
     allHitMeshes.push(...hitMeshes);
 
+    const baseSpeed = 2.35 + (index % 3) * 0.48;
+
     bots.push({
       id: index,
       group,
@@ -155,42 +185,102 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
       rightLegPivot,
       muzzleFlash,
       hitMeshes,
-      hp: 100,
-      maxHp: 100,
-      speed: 2.3 + (index % 3) * 0.5,
+      hp: diffCfg.baseHp,
+      maxHp: diffCfg.baseHp,
+      baseSpeed,
+      speed: baseSpeed * diffCfg.speedMult,
       spawn,
       phase: index * 1.1,
       vy: 0,
       strafeDir: index % 2 === 0 ? 1 : -1,
       stuckTimer: 0,
+      flipCooldown: 0.4 + index * 0.12,
+      reactionTimer: diffCfg.reactionDelay,
+      sawPlayerLastFrame: false,
+      crouchAmount: 0,
       flashTimer: 0,
       flinchAmount: 0,
       blindTimer: 0,
-      shootCooldown: 1.2 + index * 0.35,
+      shootCooldown: diffCfg.cooldownMin + index * 0.22,
       muzzleTimer: 0,
       dying: false,
       deathTimer: 0,
       deathFallDir: index % 2 === 0 ? 1 : -1,
       torsoMat,
       headMat,
+      visorMat,
       alive: true,
+      brain: createNeuralBrain(difficulty, index),
+      lastOutputs: {
+        movePush: 0,
+        strafeIntensity: 0,
+        shootDrive: 0.5,
+        crouchDodge: 0,
+      },
     });
   });
 
   return { bots, allHitMeshes };
 }
 
-export function resetBotsForRound(bots: TacticalBot[]) {
+export function applyDifficultyToBots(bots: TacticalBot[], difficulty: BotDifficultyId) {
+  const cfg = getBotDifficultyConfig(difficulty);
+  for (let i = 0; i < bots.length; i++) {
+    const bot = bots[i];
+    bot.maxHp = cfg.baseHp;
+    bot.hp = Math.min(bot.hp, cfg.baseHp);
+    bot.speed = bot.baseSpeed * cfg.speedMult;
+    bot.torsoMat.color.setHex(cfg.torsoTint);
+    bot.visorMat.color.setHex(cfg.visorColor);
+    bot.visorMat.emissive.setHex(cfg.visorEmissive);
+    bot.visorMat.emissiveIntensity = difficulty === 'neuro' ? 0.95 : 0.52;
+    bot.brain = createNeuralBrain(difficulty, i);
+  }
+}
+
+export function recordBotNeuralDamage(
+  bot: TacticalBot,
+  killed: boolean,
+  difficulty: BotDifficultyId,
+) {
+  const cfg = getBotDifficultyConfig(difficulty);
+  adaptNeuralBrain(bot.brain, killed ? -0.95 : -0.35, cfg.learningRate);
+}
+
+export function evolveBotsAfterRound(
+  bots: TacticalBot[],
+  ctWon: boolean,
+  difficulty: BotDifficultyId,
+): number {
+  const cfg = getBotDifficultyConfig(difficulty);
+  const reward = ctWon ? 0.55 : -0.45;
+  let maxGen = 1;
+  for (const bot of bots) {
+    adaptNeuralBrain(bot.brain, reward, cfg.learningRate);
+    evolveNeuralBrain(bot.brain, cfg.learningRate);
+    if (bot.brain.generation > maxGen) maxGen = bot.brain.generation;
+  }
+  return maxGen;
+}
+
+export function resetBotsForRound(bots: TacticalBot[], difficulty: BotDifficultyId = 'medium') {
+  const cfg = getBotDifficultyConfig(difficulty);
   for (const bot of bots) {
     bot.alive = true;
     bot.dying = false;
-    bot.hp = bot.maxHp;
+    bot.maxHp = cfg.baseHp;
+    bot.hp = cfg.baseHp;
+    bot.speed = bot.baseSpeed * cfg.speedMult;
     bot.vy = 0;
     bot.stuckTimer = 0;
+    bot.flipCooldown = 0.35 + Math.random() * 0.4;
+    bot.reactionTimer = cfg.reactionDelay;
+    bot.sawPlayerLastFrame = false;
+    bot.crouchAmount = 0;
     bot.blindTimer = 0;
     bot.flashTimer = 0;
     bot.flinchAmount = 0;
-    bot.shootCooldown = 1.4 + Math.random() * 0.9;
+    bot.shootCooldown = cfg.cooldownMin + Math.random() * cfg.cooldownSpan;
     bot.muzzleFlash.visible = false;
     bot.group.visible = true;
     bot.group.position.set(bot.spawn.x, bot.spawn.y, bot.spawn.z);
@@ -198,6 +288,7 @@ export function resetBotsForRound(bots: TacticalBot[]) {
     bot.bodyPivot.rotation.set(0, 0, 0);
     bot.bodyPivot.position.set(0, 0, 0);
     bot.upperBodyPivot.rotation.set(0, 0, 0);
+    bot.upperBodyPivot.position.set(0, 0.74, 0);
     bot.torsoMat.emissive.setHex(0x000000);
     bot.headMat.emissive.setHex(0x000000);
   }
@@ -211,8 +302,13 @@ export interface SmokeCloud {
 }
 
 const _toPlayer = new THREE.Vector3();
+const _toPlayerHoriz = new THREE.Vector3();
+const _playerLook = new THREE.Vector3();
+const _toBot = new THREE.Vector3();
 const _botEye = new THREE.Vector3();
 const _botRay = new THREE.Raycaster();
+const _smokeVec = new THREE.Vector3();
+const _smokeClosest = new THREE.Vector3();
 
 const BOT_RADIUS = 0.44;
 const BOT_HEIGHT = 1.85;
@@ -275,18 +371,45 @@ function resolveBotHorizontal(pos: THREE.Vector3, colliders: BoxCollider[]) {
   }
 }
 
+function computeCoverProximity(pos: THREE.Vector3, colliders: BoxCollider[]): number {
+  let closestDist = 999;
+  for (const b of colliders) {
+    if (b.walkable && b.maxY < pos.y + 0.5) continue;
+    const cx = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
+    const cz = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
+    const d = Math.hypot(pos.x - cx, pos.z - cz);
+    if (d < closestDist) closestDist = d;
+  }
+  return THREE.MathUtils.clamp(1 - closestDist / 5.5, -1, 1);
+}
+
 export function updateBotsCombat(
   bots: TacticalBot[],
   dt: number,
   playerPos: THREE.Vector3,
+  playerVel: THREE.Vector3,
+  playerYaw: number,
   playerAlive: boolean,
   plantedTarget: THREE.Vector3 | null,
   worldMeshes: THREE.Object3D[],
   colliders: BoxCollider[],
   ramps: RampCollider[],
   smokeClouds: SmokeCloud[],
-  onBotShoot: (bot: TacticalBot, origin: THREE.Vector3, target: THREE.Vector3, hitPlayer: boolean) => void,
+  difficulty: BotDifficultyId,
+  onBotShoot: (
+    bot: TacticalBot,
+    origin: THREE.Vector3,
+    target: THREE.Vector3,
+    hitPlayer: boolean,
+    damage: number,
+  ) => void,
 ) {
+  const diffCfg: BotDifficultyConfig = getBotDifficultyConfig(difficulty);
+  const aliveCount = bots.reduce((acc, b) => acc + (b.alive ? 1 : 0), 0);
+  const alliesNorm = bots.length > 0 ? (aliveCount / bots.length) * 2 - 1 : 0;
+
+  _playerLook.set(-Math.sin(playerYaw), 0, -Math.cos(playerYaw)).normalize();
+
   for (let i = 0; i < bots.length; i++) {
     const bot = bots[i];
     if (bot.dying) {
@@ -338,32 +461,115 @@ export function updateBotsCombat(
       bot.blindTimer = Math.max(0, bot.blindTimer - dt);
     }
 
+    bot.flipCooldown = Math.max(0, bot.flipCooldown - dt);
+
     const prevX = bot.group.position.x;
     const prevZ = bot.group.position.z;
 
+    // 1. Gather sensory inputs for this bot's neural network
+    _botEye.set(bot.group.position.x, bot.group.position.y + 1.55 - bot.crouchAmount * 0.28, bot.group.position.z);
+    _toPlayer.set(playerPos.x, playerPos.y + 1.35, playerPos.z).sub(_botEye);
+    const distToPlayer = _toPlayer.length();
+
+    let hasLOS = false;
+    if (playerAlive && bot.blindTimer <= 0 && distToPlayer < 95 && distToPlayer > 1.0) {
+      _toPlayer.divideScalar(distToPlayer);
+      let blockedBySmoke = false;
+      for (const sm of smokeClouds) {
+        _smokeVec.subVectors(sm.position, _botEye);
+        const proj = _smokeVec.dot(_toPlayer);
+        if (proj > 0 && proj < distToPlayer) {
+          _smokeClosest.copy(_botEye).addScaledVector(_toPlayer, proj);
+          if (_smokeClosest.distanceTo(sm.position) < sm.radius * 0.9) {
+            blockedBySmoke = true;
+            break;
+          }
+        }
+      }
+      if (!blockedBySmoke) {
+        _botRay.set(_botEye, _toPlayer);
+        _botRay.near = 0.2;
+        _botRay.far = distToPlayer;
+        const worldHits = _botRay.intersectObjects(worldMeshes, false);
+        hasLOS = worldHits.length === 0;
+      }
+    }
+
+    // Track reaction time when bot first acquires line of sight
+    if (hasLOS) {
+      if (!bot.sawPlayerLastFrame) {
+        bot.reactionTimer = diffCfg.reactionDelay * (0.75 + Math.random() * 0.5);
+      } else {
+        bot.reactionTimer = Math.max(0, bot.reactionTimer - dt);
+      }
+    } else {
+      bot.reactionTimer = diffCfg.reactionDelay;
+    }
+    bot.sawPlayerLastFrame = hasLOS;
+
+    // Threat sensor: how directly player is aiming at this bot
+    _toBot.set(bot.group.position.x - playerPos.x, 0, bot.group.position.z - playerPos.z);
+    const horizDist = Math.max(0.001, _toBot.length());
+    _toBot.divideScalar(horizDist);
+    const aimDot = _playerLook.dot(_toBot);
+    const playerThreat = playerAlive ? THREE.MathUtils.clamp((aimDot - 0.55) / 0.45, -1, 1) : -1;
+
+    bot.phase += dt * (bot.speed * 0.65);
+
+    // 2. Neural Network Forward Pass (8 -> 10 -> 5 MLP)
+    const nnOut = evaluateNeuralBrain(bot.brain, {
+      distNorm: THREE.MathUtils.clamp(1 - (distToPlayer / 48) * 2, -1, 1),
+      hasLOS: hasLOS ? 1 : -1,
+      hpNorm: (bot.hp / Math.max(1, bot.maxHp)) * 2 - 1,
+      bombPlanted: plantedTarget ? 1 : -1,
+      alliesNorm,
+      playerThreat,
+      coverNear: computeCoverProximity(bot.group.position, colliders),
+      tempo: Math.sin(bot.phase * 1.45),
+    });
+
+    bot.lastOutputs.movePush = nnOut.movePush;
+    bot.lastOutputs.strafeIntensity = nnOut.strafeIntensity;
+    bot.lastOutputs.shootDrive = nnOut.shootDrive;
+    bot.lastOutputs.crouchDodge = nnOut.crouchDodge;
+
+    // Neural crouch dodge under threat or fire
+    const wantCrouch =
+      hasLOS && nnOut.crouchDodge > 0.62 && (playerThreat > 0.25 || bot.flinchAmount > 0.15)
+        ? diffCfg.crouchChance
+        : 0;
+    bot.crouchAmount = THREE.MathUtils.damp(bot.crouchAmount, wantCrouch, 10, dt);
+
+    // Neural strafe flip (jiggle peek / dodge)
+    if (hasLOS && bot.flipCooldown <= 0 && nnOut.strafeFlip > 0.68) {
+      bot.strafeDir *= -1;
+      bot.flipCooldown = Math.max(0.32, 1.35 - diffCfg.dodgeMult * 0.55 + Math.random() * 0.45);
+    }
+
+    // 3. Movement driven by neural outputs
     if (bot.blindTimer <= 0) {
       if (plantedTarget) {
-        // Rush toward planted C4 site with wall/crate collision & obstacle detouring
-        _toPlayer.subVectors(plantedTarget, bot.group.position);
-        _toPlayer.y = 0;
-        const dist = _toPlayer.length();
+        // Rush planted C4 site with neural lateral evasion if under fire
+        _toPlayerHoriz.subVectors(plantedTarget, bot.group.position);
+        _toPlayerHoriz.y = 0;
+        const dist = _toPlayerHoriz.length();
         if (dist > 3.2) {
-          _toPlayer.divideScalar(dist);
-          const stepDist = bot.speed * 0.95 * dt;
-          bot.group.position.x += _toPlayer.x * stepDist;
+          _toPlayerHoriz.divideScalar(dist);
+          const stepDist = bot.speed * (0.9 + Math.max(0, nnOut.movePush) * 0.22) * dt;
+          bot.group.position.x += _toPlayerHoriz.x * stepDist;
           resolveBotHorizontal(bot.group.position, colliders);
-          bot.group.position.z += _toPlayer.z * stepDist;
+          bot.group.position.z += _toPlayerHoriz.z * stepDist;
           resolveBotHorizontal(bot.group.position, colliders);
 
           const moved = Math.hypot(bot.group.position.x - prevX, bot.group.position.z - prevZ);
           if (moved < stepDist * 0.45) {
             bot.stuckTimer += dt;
-            if (bot.stuckTimer > 0.95) {
+            if (bot.stuckTimer > 0.9) {
               bot.strafeDir *= -1;
               bot.stuckTimer = 0;
             }
-            const tanX = -_toPlayer.z * bot.strafeDir;
-            const tanZ = _toPlayer.x * bot.strafeDir;
+            const tanX = -_toPlayerHoriz.z * bot.strafeDir;
+            const tanZ = _toPlayerHoriz.x * bot.strafeDir;
             bot.group.position.x += tanX * stepDist * 0.95;
             resolveBotHorizontal(bot.group.position, colliders);
             bot.group.position.z += tanZ * stepDist * 0.95;
@@ -372,10 +578,37 @@ export function updateBotsCombat(
             bot.stuckTimer = Math.max(0, bot.stuckTimer - dt * 0.5);
           }
         }
+      } else if (hasLOS && playerAlive) {
+        // Active neural combat positioning: push / hold / retreat + sidestep dodge
+        _toPlayerHoriz.set(playerPos.x - bot.group.position.x, 0, playerPos.z - bot.group.position.z);
+        const hLen = Math.max(0.001, _toPlayerHoriz.length());
+        _toPlayerHoriz.divideScalar(hLen);
+        const tanX = -_toPlayerHoriz.z * bot.strafeDir;
+        const tanZ = _toPlayerHoriz.x * bot.strafeDir;
+
+        const desiredPush =
+          hLen < 12 && nnOut.movePush > 0
+            ? -0.25
+            : hLen > 52 && nnOut.movePush < 0
+              ? 0.35
+              : nnOut.movePush;
+        const strafeMag = Math.abs(nnOut.strafeIntensity) * diffCfg.dodgeMult * (1 - bot.crouchAmount * 0.35);
+        const moveScale = bot.speed * dt;
+
+        bot.group.position.x += (_toPlayerHoriz.x * desiredPush * 0.72 + tanX * strafeMag) * moveScale;
+        resolveBotHorizontal(bot.group.position, colliders);
+        bot.group.position.z += (_toPlayerHoriz.z * desiredPush * 0.72 + tanZ * strafeMag) * moveScale;
+        resolveBotHorizontal(bot.group.position, colliders);
+
+        const moved = Math.hypot(bot.group.position.x - prevX, bot.group.position.z - prevZ);
+        if (moved < moveScale * 0.25 && bot.flipCooldown <= 0.15) {
+          bot.strafeDir *= -1;
+          bot.flipCooldown = 0.55;
+        }
       } else {
-        bot.phase += dt * bot.speed * 0.65;
+        // Tactical patrol modulated by neural tempo & flank push
         const offset = Math.sin(bot.phase) * bot.spawn.patrolRange;
-        const maxStep = bot.speed * 1.4 * dt;
+        const maxStep = bot.speed * 1.25 * dt;
         if (bot.spawn.axis === 'x') {
           const targetX = bot.spawn.x + offset;
           const dx = THREE.MathUtils.clamp(targetX - bot.group.position.x, -maxStep, maxStep);
@@ -443,7 +676,7 @@ export function updateBotsCombat(
     bot.leftLegPivot.rotation.x = Math.sin(strideFreq) * strideAmp;
     bot.rightLegPivot.rotation.x = -Math.sin(strideFreq) * strideAmp;
 
-    // Face player when aware, else face patrol direction
+    // Face player when aware
     if (playerAlive && bot.blindTimer <= 0) {
       const targetYaw = Math.atan2(
         playerPos.x - bot.group.position.x,
@@ -453,48 +686,42 @@ export function updateBotsCombat(
     }
 
     bot.flinchAmount = THREE.MathUtils.damp(bot.flinchAmount, 0, 12, dt);
-    bot.upperBodyPivot.rotation.x = bot.blindTimer > 0 ? -0.35 : -bot.flinchAmount * 0.42;
+    bot.upperBodyPivot.position.y = 0.74 - bot.crouchAmount * 0.24;
+    bot.upperBodyPivot.rotation.x = bot.blindTimer > 0 ? -0.35 : -bot.flinchAmount * 0.42 + bot.crouchAmount * 0.08;
 
-    // Line-of-sight & smoke check for bot shooting
+    // 4. Neural Shooting decision
     if (bot.shootCooldown > 0) {
       bot.shootCooldown -= dt;
-    } else if (playerAlive && bot.blindTimer <= 0) {
-      _botEye.set(bot.group.position.x, bot.group.position.y + 1.55, bot.group.position.z);
-      _toPlayer.set(playerPos.x, playerPos.y + 1.35, playerPos.z).sub(_botEye);
-      const dist = _toPlayer.length();
-      if (dist < 95 && dist > 1.5) {
-        _toPlayer.normalize();
+    } else if (hasLOS && playerAlive && bot.blindTimer <= 0 && bot.reactionTimer <= 0 && nnOut.shootDrive > 0.28) {
+      const driveBoost = 0.85 + (1 - nnOut.shootDrive) * 0.35;
+      bot.shootCooldown = (diffCfg.cooldownMin + Math.random() * diffCfg.cooldownSpan) * driveBoost;
+      bot.muzzleFlash.visible = true;
+      bot.muzzleTimer = 0.06;
 
-        // Check smoke occlusion
-        let blockedBySmoke = false;
-        for (const sm of smokeClouds) {
-          const toSmoke = sm.position.clone().sub(_botEye);
-          const proj = toSmoke.dot(_toPlayer);
-          if (proj > 0 && proj < dist) {
-            const closest = _botEye.clone().addScaledVector(_toPlayer, proj);
-            if (closest.distanceTo(sm.position) < sm.radius * 0.9) {
-              blockedBySmoke = true;
-              break;
-            }
-          }
-        }
+      const baseAcc =
+        distToPlayer < 20
+          ? diffCfg.accuracyClose
+          : distToPlayer < 48
+            ? diffCfg.accuracyMid
+            : diffCfg.accuracyFar;
+      const neuralAcc = Math.min(0.92, baseAcc * (0.86 + nnOut.shootDrive * 0.28) * (1 + bot.crouchAmount * 0.08));
+      const hitPlayer = Math.random() < neuralAcc;
 
-        if (!blockedBySmoke) {
-          _botRay.set(_botEye, _toPlayer);
-          _botRay.near = 0.2;
-          _botRay.far = dist;
-          const worldHits = _botRay.intersectObjects(worldMeshes, false);
-          if (worldHits.length === 0) {
-            bot.shootCooldown = 0.85 + Math.random() * 0.9;
-            bot.muzzleFlash.visible = true;
-            bot.muzzleTimer = 0.06;
-            const accuracy = dist < 20 ? 0.50 : dist < 48 ? 0.32 : 0.16;
-            const hitPlayer = Math.random() < accuracy;
-            const targetPt = new THREE.Vector3(playerPos.x, playerPos.y + 1.35, playerPos.z);
-            onBotShoot(bot, _botEye.clone(), targetPt, hitPlayer);
-          }
-        }
+      // Higher-tier neural bots apply velocity lead prediction when aiming
+      const leadT = Math.min(0.32, distToPlayer / 160) * diffCfg.leadFactor;
+      const targetPt = new THREE.Vector3(
+        playerPos.x + playerVel.x * leadT,
+        playerPos.y + 1.35 + playerVel.y * leadT * 0.35,
+        playerPos.z + playerVel.z * leadT,
+      );
+      const dmg = diffCfg.damageMin + Math.floor(Math.random() * diffCfg.damageSpan);
+
+      // Online learning: reward bot's network for landing shots
+      if (hitPlayer) {
+        adaptNeuralBrain(bot.brain, 0.25, diffCfg.learningRate);
       }
+
+      onBotShoot(bot, _botEye.clone(), targetPt, hitPlayer, dmg);
     }
   }
 }

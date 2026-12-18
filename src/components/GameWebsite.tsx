@@ -4,6 +4,7 @@ import {
   Check,
   Code2,
   Copy,
+  Cpu,
   Crosshair,
   Flame,
   LogOut,
@@ -15,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { MapId, MAPS_META } from '../game/map';
+import { BOT_DIFFICULTIES, BotDifficultyId } from '../game/botNeuralNet';
 import { WEAPON_CONFIGS, WeaponSlot } from '../game/weapons';
 import {
   getCharacterSkin,
@@ -51,6 +53,7 @@ interface GameWebsiteProps {
   loadout: PlayerLoadout;
   flyUnlocked: boolean;
   godModeUnlocked: boolean;
+  botDifficulty: BotDifficultyId;
   mpState: {
     status: ConnectionStatus;
     playerId: string | null;
@@ -60,6 +63,7 @@ interface GameWebsiteProps {
   onSelectMode: (mode: GameMode) => void;
   onSelectMap: (mapId: MapId) => void;
   onSelectTeam: (team: TeamId) => void;
+  onSelectBotDifficulty: (difficulty: BotDifficultyId) => void;
   onJoinCodeChange: (value: string) => void;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
@@ -83,10 +87,12 @@ export function GameWebsite({
   loadout,
   flyUnlocked,
   godModeUnlocked,
+  botDifficulty,
   mpState,
   onSelectMode,
   onSelectMap,
   onSelectTeam,
+  onSelectBotDifficulty,
   onJoinCodeChange,
   onCreateRoom,
   onJoinRoom,
@@ -395,29 +401,77 @@ export function GameWebsite({
           </div>
 
           {gameMode === 'training' ? (
-            <div className="mt-8 rounded-xl border border-white/10 bg-stone-900/50 p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-              <div className="space-y-2 max-w-2xl">
-                <div className="text-xs text-amber-400 font-medium">Одиночний тактичний сценарій</div>
-                <h3 className="font-display text-xl font-bold text-stone-100">
-                  Тренування на карті {currentMapMeta.name}
-                </h3>
-                <p className="text-sm text-stone-300 leading-relaxed">
-                  Ви граєте за атаку (Команда T) проти 5 ботів захисту CT. Перевіряйте простріли зі
-                  снайперки, розкидку гранат, флеш-засліплення та закладання бомби C4 на пленті A або B.
-                </p>
-                <div className="pt-1 text-xs text-stone-400 tabular-nums">
-                  Раунд 1:45 · Стартовий баланс $1600 · Закупівля на клавішу B
+            <div className="mt-8 rounded-xl border border-white/10 bg-stone-900/50 p-6 space-y-5">
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-medium">
+                    <Cpu className="w-3.5 h-3.5" />
+                    Одиночний тактичний сценарій · Нейромережеві боти
+                  </div>
+                  <h3 className="font-display text-xl font-bold text-stone-100">
+                    Тренування на карті {currentMapMeta.name}
+                  </h3>
+                  <p className="text-sm text-stone-300 leading-relaxed">
+                    Ви граєте за атаку (Команда T) проти 5 ботів захисту CT на базі власної
+                    нейромережі (MLP 8→10→5). Боти вчаться під час матчу: ухиляються від прицілу,
+                    присідають під вогнем, фланкують і адаптуються між раундами.
+                  </p>
+                  <div className="pt-1 text-xs text-stone-400 tabular-nums">
+                    Раунд 1:45 · Стартовий баланс $1600 · Закупівля на клавішу B
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => onPlayTraining(selectedMap)}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Запустити тренування
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onPlayTraining(selectedMap)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                Запустити тренування
-              </button>
+              <div className="border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                    <Cpu className="w-3.5 h-3.5 text-amber-400" />
+                    Складність нейромережі ботів
+                  </span>
+                  <span className="text-[11px] font-mono text-stone-400">
+                    8 сенсорів → 10 прихованих → 5 дій
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {BOT_DIFFICULTIES.map((diff) => {
+                    const active = botDifficulty === diff.id;
+                    return (
+                      <button
+                        key={diff.id}
+                        type="button"
+                        onClick={() => onSelectBotDifficulty(diff.id)}
+                        className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+                          active
+                            ? diff.borderActiveClass
+                            : 'border-white/10 bg-stone-950/60 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`font-display text-sm font-bold ${active ? diff.accentClass : 'text-stone-100'}`}>
+                            {diff.label}
+                          </span>
+                          <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${diff.badgeClass}`}>
+                            {diff.shortLabel}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono text-stone-500 mt-1">{diff.modelTag}</div>
+                        <p className="text-[11px] text-stone-300 mt-1.5 leading-snug">
+                          {diff.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           ) : (
             <div className="mt-8 rounded-xl border border-white/10 bg-stone-900/50 p-6 space-y-5">
