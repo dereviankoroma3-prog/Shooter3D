@@ -182,6 +182,53 @@ class SoundFX {
     osc.stop(now + 0.1);
   }
 
+  public playC4KeypadBeep(digitIndex: number) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const tones = [1480, 1660, 1820, 1820, 1980, 1560, 2140];
+    const freq = tones[digitIndex % tones.length];
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.075);
+
+    // Subtle tactile button click
+    const click = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(780, now);
+    click.frequency.exponentialRampToValueAtTime(240, now + 0.018);
+    clickGain.gain.setValueAtTime(0.08, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+    click.connect(clickGain).connect(ctx.destination);
+    click.start(now);
+    click.stop(now + 0.024);
+  }
+
+  public playC4Armed() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [2200, 2950].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+      gain.gain.setValueAtTime(0.18, now + idx * 0.085);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.085 + 0.14);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + idx * 0.085);
+      osc.stop(now + idx * 0.085 + 0.15);
+    });
+  }
+
   public playExplosion(distance = 0) {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;

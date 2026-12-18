@@ -10,6 +10,7 @@ export interface WeaponConfig {
   shortLabel: string;
   damage: number;
   headMultiplier: number;
+  armorPen: number;
   cooldown: number;
   reloadTime: number;
   magSize: number;
@@ -24,8 +25,9 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     slot: 1,
     name: 'Снайперка AW-9',
     shortLabel: 'Снайперка',
-    damage: 105,
+    damage: 115,
     headMultiplier: 2.5,
+    armorPen: 0.94,
     cooldown: 1.15,
     reloadTime: 1.45,
     magSize: 5,
@@ -38,8 +40,9 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     slot: 2,
     name: 'Пістолет P-226',
     shortLabel: 'Пістолет',
-    damage: 34,
-    headMultiplier: 2.6,
+    damage: 38,
+    headMultiplier: 2.75,
+    armorPen: 0.7,
     cooldown: 0.19,
     reloadTime: 0.95,
     magSize: 12,
@@ -53,13 +56,14 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     name: 'Тактичний ніж',
     shortLabel: 'Ніж',
     damage: 55,
-    headMultiplier: 1.8,
+    headMultiplier: 1.9,
+    armorPen: 0.85,
     cooldown: 0.42,
     reloadTime: 0,
     magSize: 0,
     reserveStart: 0,
     moveSpeed: 9.8,
-    range: 3.3,
+    range: 3.4,
     canScope: false,
   },
   4: {
@@ -68,6 +72,7 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     shortLabel: 'Бомба C4',
     damage: 0,
     headMultiplier: 1,
+    armorPen: 1,
     cooldown: 0.3,
     reloadTime: 0,
     magSize: 0,
@@ -82,6 +87,7 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     shortLabel: 'Гранати',
     damage: 95,
     headMultiplier: 1,
+    armorPen: 0.72,
     cooldown: 0.65,
     reloadTime: 0,
     magSize: 0,
@@ -131,6 +137,7 @@ export interface WeaponViewmodels {
     c4Pack: THREE.Group;
     c4LedMat: THREE.MeshBasicMaterial;
     c4ScreenMat: THREE.MeshBasicMaterial;
+    updateC4Display: (enteredDigits: string, armed?: boolean) => void;
     defuseKit: THREE.Group;
     grenadeRig: THREE.Group;
     grenadeVariants: Record<GrenadeType, THREE.Group>;
@@ -227,24 +234,49 @@ function createTacticalArmRig(
   return { group, forearm, handGroup, fingers, thumb };
 }
 
-function createC4DisplayTexture(): THREE.CanvasTexture {
+function createC4DisplayController(): {
+  texture: THREE.CanvasTexture;
+  update: (enteredDigits: string, armed?: boolean) => void;
+} {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 160;
+  canvas.height = 72;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#0f2317';
-  ctx.fillRect(0, 0, 128, 64);
-  ctx.strokeStyle = '#3f6212';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 124, 60);
-  ctx.fillStyle = '#84cc16';
-  ctx.font = 'bold 24px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('7355608', 64, 34);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  let lastStateKey = '';
+
+  const update = (enteredDigits: string, armed = false) => {
+    const clean = enteredDigits.slice(0, 7);
+    const key = `${clean}|${armed ? '1' : '0'}`;
+    if (key === lastStateKey) return;
+    lastStateKey = key;
+
+    ctx.fillStyle = armed ? '#240b0b' : '#0b1e13';
+    ctx.fillRect(0, 0, 160, 72);
+    ctx.strokeStyle = armed ? '#ef4444' : '#4d7c0f';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 156, 68);
+
+    const slots = clean.padEnd(7, '_').split('');
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const startX = 20;
+    const stepX = 20;
+    for (let i = 0; i < 7; i++) {
+      const ch = slots[i];
+      ctx.fillStyle = ch === '_' ? '#365314' : armed ? '#fca5a5' : '#a3e635';
+      ctx.fillText(ch, startX + i * stepX, 38);
+    }
+
+    texture.needsUpdate = true;
+  };
+
+  update('', false);
+  return { texture, update };
 }
 
 export function createWeaponViewmodels(isSoftwareGl: boolean): WeaponViewmodels {
@@ -490,7 +522,8 @@ export function createWeaponViewmodels(isSoftwareGl: boolean): WeaponViewmodels 
   c4Board.position.set(0, 0.028, 0.01);
   c4Pack.add(c4Board);
 
-  const c4ScreenMat = new THREE.MeshBasicMaterial({ map: createC4DisplayTexture() });
+  const c4Display = createC4DisplayController();
+  const c4ScreenMat = new THREE.MeshBasicMaterial({ map: c4Display.texture });
   const c4Screen = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.044), c4ScreenMat);
   c4Screen.rotation.x = -Math.PI / 2;
   c4Screen.position.set(-0.01, 0.042, -0.025);
@@ -666,6 +699,7 @@ export function createWeaponViewmodels(isSoftwareGl: boolean): WeaponViewmodels 
       c4Pack,
       c4LedMat,
       c4ScreenMat,
+      updateC4Display: c4Display.update,
       defuseKit,
       grenadeRig,
       grenadeVariants: {

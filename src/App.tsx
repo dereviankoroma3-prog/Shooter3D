@@ -88,6 +88,7 @@ const INITIAL_HUD: HudSnapshot = {
   bombState: 'idle',
   bombTimer: 40,
   plantProgress: 0,
+  plantCode: '',
   defuseProgress: 0,
   nearPlantedBomb: false,
   nearbySite: null,
@@ -651,11 +652,16 @@ export default function App() {
                     : `Утримуйте [E] або ЛКМ (слот 4) на Пленті ${hud.nearbySite}`}
                 </div>
                 {hud.bombState === 'planting' && (
-                  <div className="w-56 h-2 rounded-full bg-stone-900 overflow-hidden border border-white/10">
-                    <div
-                      className="h-full bg-amber-500 transition-all duration-75"
-                      style={{ width: `${Math.round(hud.plantProgress * 100)}%` }}
-                    />
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="px-3.5 py-1 rounded bg-stone-950/95 border border-lime-500/40 font-mono text-base font-bold tracking-[0.25em] text-lime-400">
+                      {(hud.plantCode || '').padEnd(7, '_').split('').join(' ')}
+                    </div>
+                    <div className="w-56 h-2 rounded-full bg-stone-900 overflow-hidden border border-white/10">
+                      <div
+                        className="h-full bg-amber-500 transition-all duration-75"
+                        style={{ width: `${Math.round(hud.plantProgress * 100)}%` }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>

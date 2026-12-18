@@ -53,6 +53,7 @@ interface ServerRoom {
   plantedPos: { x: number; y: number; z: number } | null;
   roundBanner: { winner: TeamId; reason: string } | null;
   roundResetAt: number | null;
+  explodedBarrels: Set<string>;
   players: Map<string, ServerPlayer>;
 }
 
@@ -169,6 +170,7 @@ function toRoomSnapshot(room: ServerRoom): RoomSnapshot {
     plantedSite: room.plantedSite,
     plantedPos: room.plantedPos ? { ...room.plantedPos } : null,
     roundBanner: room.roundBanner ? { ...room.roundBanner } : null,
+    explodedBarrels: Array.from(room.explodedBarrels),
     players,
   };
 }
@@ -207,6 +209,7 @@ function resetRoomRound(room: ServerRoom, fullMatchReset: boolean) {
   room.plantedPos = null;
   room.roundBanner = null;
   room.roundResetAt = null;
+  room.explodedBarrels.clear();
 
   let tIdx = 0;
   let ctIdx = 0;
@@ -325,6 +328,7 @@ async function startServer() {
           plantedPos: null,
           roundBanner: null,
           roundResetAt: null,
+          explodedBarrels: new Set<string>(),
           players: new Map([[meta.playerId, player]]),
         };
         rooms.set(code, room);
@@ -492,10 +496,14 @@ async function startServer() {
         if (!player.alive || room.roundBanner) return;
         const target = room.players.get(msg.targetId);
         if (!target || !target.alive || target.team === player.team) return;
-        const rawDmg = Number.isFinite(msg.damage) ? Math.max(1, Math.min(280, Math.round(msg.damage))) : 0;
+        const rawDmg = Number.isFinite(msg.damage) ? Math.max(1, Math.min(300, Math.round(msg.damage))) : 0;
         if (rawDmg <= 0) return;
 
-        const absorbed = target.armor > 0 ? Math.round(rawDmg * 0.42) : 0;
+        const pen =
+          typeof msg.armorPen === 'number' && Number.isFinite(msg.armorPen)
+            ? Math.max(0.45, Math.min(0.96, msg.armorPen))
+            : 0.68;
+        const absorbed = target.armor > 0 ? Math.round(rawDmg * (1 - pen)) : 0;
         target.armor = Math.max(0, target.armor - absorbed);
         const applied = Math.max(1, rawDmg - absorbed);
         target.hp = Math.max(0, target.hp - applied);
@@ -570,6 +578,19 @@ async function startServer() {
         if (!player.alive || player.team !== 'CT' || room.bombState !== 'planted' || room.roundBanner) return;
         room.bombState = 'defused';
         finishRoomRound(room, 'CT', `${player.nickname} знешкодив бомбу C4!`);
+        return;
+      }
+
+      if (msg.type === 'barrel:explode') {
+        if (!player.alive || room.roundBanner) return;
+        const cleanId = typeof msg.barrelId === 'string' ? msg.barrelId.slice(0, 40) : '';
+        if (!cleanId || room.explodedBarrels.has(cleanId)) return;
+        room.explodedBarrels.add(cleanId);
+        broadcastRoom(
+          room,
+          { type: 'barrel:exploded', barrelId: cleanId, playerId: player.id },
+          player.id,
+        );
         return;
       }
 

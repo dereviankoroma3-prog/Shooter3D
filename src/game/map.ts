@@ -82,12 +82,23 @@ export interface MapAtmosphere {
   hemiGround: number;
 }
 
+export interface MapBarrel {
+  id: string;
+  group: THREE.Group;
+  collider: BoxCollider;
+  origMinY: number;
+  origMaxY: number;
+  position: THREE.Vector3;
+  exploded: boolean;
+}
+
 export interface TacticalMapResult {
   id: MapId;
   group: THREE.Group;
   colliders: BoxCollider[];
   ramps: RampCollider[];
   shootableWorldMeshes: THREE.Object3D[];
+  barrels: MapBarrel[];
   playerSpawn: THREE.Vector3;
   botSpawns: BotSpawnConfig[];
   siteZones: { A: BombsiteZone; B: BombsiteZone };
@@ -95,17 +106,37 @@ export interface TacticalMapResult {
   zoneResolver: (x: number, z: number) => string;
 }
 
+export function resetMapBarrels(barrels: MapBarrel[]) {
+  for (const b of barrels) {
+    b.exploded = false;
+    b.group.visible = true;
+    b.group.traverse((c) => {
+      c.visible = true;
+    });
+    b.collider.minY = b.origMinY;
+    b.collider.maxY = b.origMaxY;
+  }
+}
+
 export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): TacticalMapResult {
   const group = new THREE.Group();
   const colliders: BoxCollider[] = [];
   const ramps: RampCollider[] = [];
   const shootableWorldMeshes: THREE.Object3D[] = [];
+  const barrels: MapBarrel[] = [];
 
   const matWoodCrate = new THREE.MeshStandardMaterial({ map: textures.woodCrate, roughness: 0.78, metalness: 0.05 });
   const matMetalCrate = new THREE.MeshStandardMaterial({ map: textures.metalCrate, roughness: 0.42, metalness: 0.65 });
   const matConcrete = new THREE.MeshStandardMaterial({ map: textures.concrete, roughness: 0.82, metalness: 0.06 });
   const matTrimDark = new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.55, metalness: 0.45 });
-  const matBarrel = new THREE.MeshStandardMaterial({ color: 0xb85232, roughness: 0.45, metalness: 0.55 });
+  const matBarrel = new THREE.MeshStandardMaterial({ color: 0xc24127, roughness: 0.42, metalness: 0.52 });
+  const matBarrelHazard = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.38,
+    metalness: 0.35,
+    emissive: 0x92400e,
+    emissiveIntensity: 0.25,
+  });
 
   const addBox = (
     x: number,
@@ -136,37 +167,54 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     return mesh;
   };
 
-  const addBarrel = (x: number, baseY: number, z: number, barrelColor = 0xb85232) => {
+  const addBarrel = (x: number, baseY: number, z: number, barrelColor = 0xc24127) => {
+    const barrelId = `${mapId}_barrel_${barrels.length}`;
     const barrelGroup = new THREE.Group();
     barrelGroup.position.set(x, baseY, z);
-    const bodyMat = barrelColor === 0xb85232
+    const bodyMat = barrelColor === 0xc24127
       ? matBarrel
-      : new THREE.MeshStandardMaterial({ color: barrelColor, roughness: 0.45, metalness: 0.55 });
+      : new THREE.MeshStandardMaterial({ color: barrelColor, roughness: 0.42, metalness: 0.52 });
 
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.25, 16), bodyMat);
     body.position.y = 0.625;
     body.castShadow = true;
     body.receiveShadow = true;
+    body.userData.barrelId = barrelId;
     barrelGroup.add(body);
 
     const topRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 8, 18), matTrimDark);
     topRim.rotation.x = Math.PI / 2;
     topRim.position.y = 1.22;
+    topRim.userData.barrelId = barrelId;
     barrelGroup.add(topRim);
 
-    const midBand = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.1, 16), matTrimDark);
+    const midBand = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.14, 16), matBarrelHazard);
     midBand.position.y = 0.65;
+    midBand.userData.barrelId = barrelId;
     barrelGroup.add(midBand);
 
     group.add(barrelGroup);
-    shootableWorldMeshes.push(body);
-    colliders.push({
+    shootableWorldMeshes.push(body, topRim, midBand);
+
+    const origMinY = baseY;
+    const origMaxY = baseY + 1.26;
+    const collider: BoxCollider = {
       minX: x - 0.48,
       maxX: x + 0.48,
-      minY: baseY,
-      maxY: baseY + 1.26,
+      minY: origMinY,
+      maxY: origMaxY,
       minZ: z - 0.48,
       maxZ: z + 0.48,
+    };
+    colliders.push(collider);
+    barrels.push({
+      id: barrelId,
+      group: barrelGroup,
+      collider,
+      origMinY,
+      origMaxY,
+      position: new THREE.Vector3(x, baseY + 0.625, z),
+      exploded: false,
     });
   };
 
@@ -306,6 +354,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       colliders,
       ramps,
       shootableWorldMeshes,
+      barrels,
       playerSpawn: new THREE.Vector3(0, 0, -26),
       botSpawns: [
         { x: 0, y: 0, z: 16.5, patrolRange: 4.5, axis: 'x', zoneName: 'Мід' },
@@ -429,6 +478,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       colliders,
       ramps,
       shootableWorldMeshes,
+      barrels,
       playerSpawn: new THREE.Vector3(0, 0, -28),
       botSpawns: [
         { x: 0, y: 2.0, z: 0, patrolRange: 4.0, axis: 'x', zoneName: 'Місток Мід' },
@@ -532,6 +582,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     colliders,
     ramps,
     shootableWorldMeshes,
+    barrels,
     playerSpawn: new THREE.Vector3(0, 0, -26),
     botSpawns: [
       { x: 0, y: 0, z: 12.5, patrolRange: 4.5, axis: 'x', zoneName: 'Площа Мід' },

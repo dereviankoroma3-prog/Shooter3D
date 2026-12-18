@@ -43,6 +43,7 @@ export interface RoomSnapshot {
   plantedSite: 'A' | 'B' | null;
   plantedPos: { x: number; y: number; z: number } | null;
   roundBanner: { winner: TeamId; reason: string } | null;
+  explodedBarrels: string[];
   players: RoomPlayerSnapshot[];
 }
 
@@ -96,6 +97,7 @@ export type ClientToServerMessage =
       isHead: boolean;
       weapon: string;
       zone: string;
+      armorPen?: number;
     }
   | {
       type: 'bomb:plant';
@@ -105,6 +107,7 @@ export type ClientToServerMessage =
       z: number;
     }
   | { type: 'bomb:defuse' }
+  | { type: 'barrel:explode'; barrelId: string }
   | {
       type: 'grenade:throw';
       grenadeType: 'he' | 'smoke' | 'flash';
@@ -161,5 +164,6 @@ export type ServerToClientMessage =
       origin: { x: number; y: number; z: number };
       vel: { x: number; y: number; z: number };
     }
+  | { type: 'barrel:exploded'; barrelId: string; playerId: string }
   | { type: 'round:reset'; room: RoomSnapshot }
   | { type: 'bomb:exploded'; room: RoomSnapshot };

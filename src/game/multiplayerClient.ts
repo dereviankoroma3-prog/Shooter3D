@@ -246,6 +246,7 @@ class MultiplayerClient {
     isHead: boolean,
     weapon: string,
     zone: string,
+    armorPen = 0.72,
   ) {
     if (!this.room || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(
@@ -256,6 +257,17 @@ class MultiplayerClient {
         isHead,
         weapon,
         zone,
+        armorPen,
+      } satisfies ClientToServerMessage),
+    );
+  }
+
+  public sendBarrelExplode(barrelId: string) {
+    if (!this.room || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(
+      JSON.stringify({
+        type: 'barrel:explode',
+        barrelId,
       } satisfies ClientToServerMessage),
     );
   }

@@ -102,6 +102,8 @@ export function createRemotePlayerEntity(
     emissiveIntensity: 0.35,
   });
 
+  const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.16, 0.72, 0);
   const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), legMat);
@@ -120,6 +122,11 @@ export function createRemotePlayerEntity(
   rightLegPivot.add(rightLeg);
   bodyPivot.add(rightLegPivot);
 
+  const legsHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.74, 0.44), hitboxMat);
+  legsHitbox.position.set(0, 0.37, 0);
+  legsHitbox.userData = { playerId: data.id, isHead: false };
+  bodyPivot.add(legsHitbox);
+
   const upperBodyPivot = new THREE.Group();
   upperBodyPivot.position.set(0, 0.74, 0);
   bodyPivot.add(upperBodyPivot);
@@ -135,6 +142,11 @@ export function createRemotePlayerEntity(
   shoulders.position.set(0, 0.62, 0);
   shoulders.userData = { playerId: data.id, isHead: false };
   upperBodyPivot.add(shoulders);
+
+  const torsoHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.74, 0.50), hitboxMat);
+  torsoHitbox.position.set(0, 0.34, 0);
+  torsoHitbox.userData = { playerId: data.id, isHead: false };
+  upperBodyPivot.add(torsoHitbox);
 
   // Team armband indicator
   const bandMat = new THREE.MeshStandardMaterial({
@@ -156,6 +168,11 @@ export function createRemotePlayerEntity(
   visor.position.set(0, 0.93, 0.15);
   visor.userData = { playerId: data.id, isHead: true };
   upperBodyPivot.add(visor);
+
+  const headHitbox = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), hitboxMat);
+  headHitbox.position.set(0, 0.93, 0);
+  headHitbox.userData = { playerId: data.id, isHead: true };
+  upperBodyPivot.add(headHitbox);
 
   // 3rd-person weapon models for slots 1, 2, 3
   const w1Skin = getWeaponSkin(data.weaponSkins[1]);
@@ -267,7 +284,7 @@ export function createRemotePlayerEntity(
     leftLegPivot,
     rightLegPivot,
     muzzleFlash,
-    hitMeshes: [leftLeg, rightLeg, torso, shoulders, head, visor],
+    hitMeshes: [headHitbox, torsoHitbox, legsHitbox],
     weaponGroups: { 1: w1Group, 2: w2Group, 3: w3Group, 4: w4Group, 5: w5Group },
     weaponPrimaryMats: { 1: w1Mat, 2: w2Mat, 3: w3Mat },
     torsoMat,

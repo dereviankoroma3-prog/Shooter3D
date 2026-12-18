@@ -44,7 +44,11 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     emissive: 0x0369a1,
     emissiveIntensity: 0.45,
   });
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcf56 });
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcf56 });
+  const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+  const legsHitGeo = new THREE.BoxGeometry(0.68, 0.74, 0.44);
+  const torsoHitGeo = new THREE.BoxGeometry(0.86, 0.74, 0.50);
+  const headHitGeo = new THREE.SphereGeometry(0.27, 12, 10);
 
   spawns.forEach((spawn, index) => {
     const group = new THREE.Group();
@@ -82,6 +86,11 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     rightLegPivot.add(rightLeg);
     bodyPivot.add(rightLegPivot);
 
+    const legsHitbox = new THREE.Mesh(legsHitGeo, hitboxMat);
+    legsHitbox.position.set(0, 0.37, 0);
+    legsHitbox.userData = { botId: index, isHead: false };
+    bodyPivot.add(legsHitbox);
+
     const upperBodyPivot = new THREE.Group();
     upperBodyPivot.position.set(0, 0.74, 0);
     bodyPivot.add(upperBodyPivot);
@@ -98,6 +107,11 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     shoulders.userData = { botId: index, isHead: false };
     upperBodyPivot.add(shoulders);
 
+    const torsoHitbox = new THREE.Mesh(torsoHitGeo, hitboxMat);
+    torsoHitbox.position.set(0, 0.34, 0);
+    torsoHitbox.userData = { botId: index, isHead: false };
+    upperBodyPivot.add(torsoHitbox);
+
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), headMat);
     head.position.set(0, 0.92, 0);
     head.castShadow = true;
@@ -110,6 +124,11 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
     visor.userData = { botId: index, isHead: true };
     upperBodyPivot.add(visor);
 
+    const headHitbox = new THREE.Mesh(headHitGeo, hitboxMat);
+    headHitbox.position.set(0, 0.93, 0);
+    headHitbox.userData = { botId: index, isHead: true };
+    upperBodyPivot.add(headHitbox);
+
     const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.65), gunMat);
     rifle.position.set(0.32, 0.41, 0.25);
     upperBodyPivot.add(rifle);
@@ -121,7 +140,7 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
 
     scene.add(group);
 
-    const hitMeshes = [leftLeg, rightLeg, torso, shoulders, head, visor];
+    const hitMeshes = [headHitbox, torsoHitbox, legsHitbox];
     allHitMeshes.push(...hitMeshes);
 
     bots.push({

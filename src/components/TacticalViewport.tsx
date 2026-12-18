@@ -6,6 +6,7 @@ import {
   buildTacticalMap,
   MapId,
   RampCollider,
+  resetMapBarrels,
   TacticalMapResult,
 } from '../game/map';
 import { createMapTextures } from '../game/textures';
@@ -62,6 +63,7 @@ export interface HudSnapshot {
   bombState: 'idle' | 'planting' | 'planted' | 'exploded' | 'defused';
   bombTimer: number;
   plantProgress: number;
+  plantCode: string;
   defuseProgress: number;
   nearPlantedBomb: boolean;
   nearbySite: 'A' | 'B' | null;
@@ -495,10 +497,14 @@ export function TacticalViewport({
     let tScore = 0;
     let ctScore = 0;
     let roundTime = 105;
+    const C4_CODE = '7355608';
     let bombState: 'idle' | 'planting' | 'planted' | 'exploded' | 'defused' = 'idle';
     let bombTimer = 40;
     let bombBeepAccum = 0;
     let plantProgress = 0;
+    let plantCode = '';
+    let lastPlantDigitCount = 0;
+    let prePlantSlot: WeaponSlot | null = null;
     let defuseProgress = 0;
     let plantedSite: 'A' | 'B' | null = null;
     let plantedWorldPos: THREE.Vector3 | null = null;
@@ -508,6 +514,7 @@ export function TacticalViewport({
     let currentZone = 'База T';
     let hudSyncAccum = 0;
     let currentSpread = 0;
+    const barrelTimers: number[] = [];
 
     const ammoState: Record<1 | 2, { mag: number; reserve: number }> = {
       1: { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart },
@@ -535,6 +542,8 @@ export function TacticalViewport({
     };
 
     const clearRoundObjects = () => {
+      barrelTimers.forEach((tid) => clearTimeout(tid));
+      barrelTimers.length = 0;
       tracers.forEach((t) => {
         scene.remove(t.line);
         t.line.geometry.dispose();
@@ -569,6 +578,9 @@ export function TacticalViewport({
       smokeClouds.forEach((s) => scene.remove(s.mesh));
       smokeClouds.length = 0;
       c4Group.visible = false;
+      if (tacticalMap) {
+        resetMapBarrels(tacticalMap.barrels);
+      }
     };
 
     const resetRound = (fullMatchReset = false) => {
@@ -592,6 +604,10 @@ export function TacticalViewport({
       bombTimer = 40;
       bombBeepAccum = 0;
       plantProgress = 0;
+      plantCode = '';
+      lastPlantDigitCount = 0;
+      prePlantSlot = null;
+      viewmodels.parts.updateC4Display('', false);
       defuseProgress = 0;
       plantedSite = null;
       plantedWorldPos = null;
@@ -700,6 +716,20 @@ export function TacticalViewport({
         c4Group.visible = false;
       }
       roundBanner = nextRoom.roundBanner;
+      if (Array.isArray(nextRoom.explodedBarrels)) {
+        const explodedSet = new Set(nextRoom.explodedBarrels);
+        tacticalMap.barrels.forEach((b) => {
+          if (explodedSet.has(b.id) && !b.exploded) {
+            b.exploded = true;
+            b.group.visible = false;
+            b.group.traverse((c) => {
+              c.visible = false;
+            });
+            b.collider.minY = -999;
+            b.collider.maxY = -998;
+          }
+        });
+      }
 
       const seenIds = new Set<string>();
       for (const p of nextRoom.players) {
@@ -789,6 +819,10 @@ export function TacticalViewport({
         isReloading = false;
         reloadElapsed = 0;
         plantProgress = 0;
+        plantCode = '';
+        lastPlantDigitCount = 0;
+        prePlantSlot = null;
+        viewmodels.parts.updateC4Display('', false);
         defuseProgress = 0;
         ammoState[1] = { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart };
         ammoState[2] = { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart };
@@ -885,6 +919,18 @@ export function TacticalViewport({
           fuse: msg.grenadeType === 'flash' ? 1.1 : msg.grenadeType === 'smoke' ? 1.35 : 1.55,
           isRemote: true,
         });
+      } else if (msg.type === 'barrel:exploded') {
+        const b = tacticalMap.barrels.find((item) => item.id === msg.barrelId);
+        if (b && !b.exploded) {
+          b.exploded = true;
+          b.group.visible = false;
+          b.group.traverse((c) => {
+            c.visible = false;
+          });
+          b.collider.minY = -999;
+          b.collider.maxY = -998;
+          spawnExplosion(b.position, 1.35);
+        }
       }
     });
 
@@ -945,6 +991,7 @@ export function TacticalViewport({
         bombState,
         bombTimer,
         plantProgress,
+        plantCode,
         defuseProgress,
         nearPlantedBomb: isNearPlantedBomb(),
         nearbySite: getNearbySite(),
@@ -1253,6 +1300,105 @@ export function TacticalViewport({
       pushHud();
     };
 
+    const detonateBarrel = (barrelId: string, dealDamage: boolean) => {
+      const barrel = tacticalMap.barrels.find((b) => b.id === barrelId);
+      if (!barrel || barrel.exploded) return;
+      barrel.exploded = true;
+      barrel.group.visible = false;
+      barrel.group.traverse((c) => {
+        c.visible = false;
+      });
+      barrel.collider.minY = -999;
+      barrel.collider.maxY = -998;
+
+      spawnExplosion(barrel.position, 1.35);
+
+      if (!dealDamage) return;
+
+      if (currentMode === 'match') {
+        mpClient.sendBarrelExplode(barrel.id);
+      }
+
+      const blastRadius = 7.6;
+      if (currentMode === 'training') {
+        bots.forEach((b) => {
+          if (!b.alive) return;
+          const dist = b.group.position.distanceTo(barrel.position);
+          if (dist < blastRadius) {
+            const dmg = Math.round(145 * (1 - dist / blastRadius));
+            if (dmg > 6) {
+              soundFX.playHit(false);
+              callbacksRef.current.onHitMarker(false);
+              applyBotDamage(b, dmg, false, 'Вибух бочки');
+            }
+          }
+        });
+      } else {
+        for (const rp of remotePlayers.values()) {
+          if (!rp.alive || rp.team === localTeam) continue;
+          const dist = rp.group.position.distanceTo(barrel.position);
+          if (dist < blastRadius) {
+            const dmg = Math.round(145 * (1 - dist / blastRadius));
+            if (dmg > 6) {
+              soundFX.playHit(false);
+              callbacksRef.current.onHitMarker(false);
+              const z = tacticalMap.zoneResolver(rp.group.position.x, rp.group.position.z);
+              mpClient.sendHit(rp.id, dmg, false, 'Вибух бочки', z, 0.76);
+            }
+          }
+        }
+      }
+
+      const selfDist = playerPos.distanceTo(barrel.position);
+      if (selfDist < 4.8 && hp > 0 && !roundBanner) {
+        const rawSelf = Math.round(46 * (1 - selfDist / 4.8));
+        if (rawSelf > 4) {
+          if (currentMode === 'training') {
+            const absorbed = armor > 0 ? Math.round(rawSelf * 0.45) : 0;
+            armor = Math.max(0, armor - absorbed);
+            hp = Math.max(0, hp - (rawSelf - absorbed));
+            soundFX.playPlayerHurt();
+            callbacksRef.current.onPlayerHurt();
+            if (hp <= 0) {
+              finishRound('CT', 'Ви підірвалися на бочці');
+            } else {
+              pushHud();
+            }
+          } else {
+            callbacksRef.current.onPlayerHurt();
+          }
+        }
+      }
+
+      const mapSnap = tacticalMap;
+      tacticalMap.barrels.forEach((other) => {
+        if (!other.exploded && other.position.distanceTo(barrel.position) < 6.4) {
+          const tid = window.setTimeout(() => {
+            if (!disposed && tacticalMap === mapSnap && !other.exploded) {
+              detonateBarrel(other.id, true);
+            }
+          }, 115);
+          barrelTimers.push(tid);
+        }
+      });
+    };
+
+    const pickPrioritizedHit = (
+      hits: THREE.Intersection[],
+      idKey: 'botId' | 'playerId',
+    ): THREE.Intersection | null => {
+      if (hits.length === 0) return null;
+      const first = hits[0];
+      const entityId = first.object.userData[idKey];
+      const headGraze = hits.find(
+        (h) =>
+          h.object.userData[idKey] === entityId &&
+          Boolean(h.object.userData.isHead) &&
+          h.distance - first.distance <= 0.14,
+      );
+      return headGraze ?? first;
+    };
+
     const fireWeapon = (isHeavyKnife = false) => {
       if (fireCooldown > 0 || isReloading || hp <= 0 || roundBanner) return;
       if (currentSlot === 4) {
@@ -1270,6 +1416,11 @@ export function TacticalViewport({
         return;
       }
       const cfg = WEAPON_CONFIGS[currentSlot];
+
+      // Ensure camera matrix matches latest mouse yaw/pitch before raycasting
+      _euler.set(pitch + recoilPitch, yaw + recoilYaw, cameraRoll, 'YXZ');
+      camera.quaternion.setFromEuler(_euler);
+      camera.updateMatrixWorld(true);
 
       if (currentSlot === 1 || currentSlot === 2) {
         const st = ammoState[currentSlot];
@@ -1316,9 +1467,9 @@ export function TacticalViewport({
       camera.getWorldDirection(_rayDir);
       if (currentSlot !== 3) {
         const moveSpeed = Math.hypot(playerVel.x, playerVel.z);
-        let spread = currentSlot === 1 ? (isScoped ? 0.0004 : 0.032) : 0.004;
-        if (!grounded) spread += 0.065;
-        else if (moveSpeed > 2.4) spread += moveSpeed * 0.0045;
+        let spread = currentSlot === 1 ? (isScoped ? 0.0002 : 0.011) : 0.0014;
+        if (!grounded) spread += 0.052;
+        else if (moveSpeed > 2.4) spread += moveSpeed * 0.0038;
         if (isCrouching) spread *= 0.45;
         _rayDir.x += (Math.random() - 0.5) * spread;
         _rayDir.y += (Math.random() - 0.5) * spread;
@@ -1331,68 +1482,156 @@ export function TacticalViewport({
       raycaster.far = cfg.range;
 
       const worldHits = raycaster.intersectObjects(tacticalMap.shootableWorldMeshes, false);
-      const worldDist = worldHits.length > 0 ? worldHits[0].distance : cfg.range;
+      const activeWorldHit = worldHits.find((h) => {
+        const bid = h.object.userData?.barrelId as string | undefined;
+        if (!bid) return true;
+        const barrel = tacticalMap.barrels.find((b) => b.id === bid);
+        return Boolean(barrel && !barrel.exploded);
+      });
+      const worldDist = activeWorldHit ? activeWorldHit.distance : cfg.range;
 
       let hitPoint = _rayOrigin.clone().addScaledVector(_rayDir, worldDist);
       let didHitTarget = false;
+      let hitEnemyOrBarrel = false;
 
       if (currentMode === 'training') {
-        const aliveHitMeshes = allHitMeshes.filter((m) => {
-          const b = bots[m.userData.botId];
-          return b && b.alive;
+        const aliveHitMeshes: THREE.Mesh[] = [];
+        bots.forEach((b) => {
+          if (b.alive) {
+            b.group.updateMatrixWorld(true);
+            aliveHitMeshes.push(...b.hitMeshes);
+          }
         });
         const botHits = raycaster.intersectObjects(aliveHitMeshes, false);
+        const bestBotHit = pickPrioritizedHit(botHits, 'botId');
 
-        if (botHits.length > 0 && botHits[0].distance <= worldDist) {
-          const hit = botHits[0];
-          hitPoint = hit.point.clone();
-          const botId = hit.object.userData.botId as number;
-          const isHead = Boolean(hit.object.userData.isHead);
+        if (bestBotHit && bestBotHit.distance <= worldDist) {
+          hitPoint = bestBotHit.point.clone();
+          const botId = bestBotHit.object.userData.botId as number;
+          const isHead = Boolean(bestBotHit.object.userData.isHead);
           const bot = bots[botId];
           if (bot && bot.alive) {
             didHitTarget = true;
-            const baseDmg = currentSlot === 3 && isHeavyKnife ? 90 : cfg.damage;
+            hitEnemyOrBarrel = true;
+            const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : cfg.damage;
             const finalDmg = Math.round(isHead ? baseDmg * cfg.headMultiplier : baseDmg);
             spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
             soundFX.playHit(isHead);
             callbacksRef.current.onHitMarker(isHead);
             applyBotDamage(bot, finalDmg, isHead, cfg.shortLabel);
           }
-        } else if (worldHits.length > 0 && currentSlot !== 3) {
-          const wh = worldHits[0];
-          const normal = wh.face ? wh.face.normal.clone() : new THREE.Vector3(0, 1, 0);
-          spawnImpactSparks(wh.point, normal, false);
+        } else if (currentSlot === 3) {
+          // Knife melee cone sweep fallback for bots when slashing in close range
+          let closestBot: TacticalBot | null = null;
+          let closestBotDist = cfg.range;
+          for (const b of bots) {
+            if (!b.alive) continue;
+            const bCenter = new THREE.Vector3(b.group.position.x, b.group.position.y + 1.15, b.group.position.z);
+            const toBot = bCenter.sub(_rayOrigin);
+            const dist = toBot.length();
+            if (dist <= closestBotDist && dist > 0.1) {
+              toBot.divideScalar(dist);
+              if (toBot.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
+                closestBot = b;
+                closestBotDist = dist;
+              }
+            }
+          }
+          if (closestBot) {
+            didHitTarget = true;
+            hitEnemyOrBarrel = true;
+            const baseDmg = isHeavyKnife ? 105 : cfg.damage;
+            soundFX.playHit(false);
+            callbacksRef.current.onHitMarker(false);
+            applyBotDamage(closestBot, baseDmg, false, cfg.shortLabel);
+          }
         }
       } else {
         // Multiplayer enemy hit detection
         const enemyHitMeshes: THREE.Mesh[] = [];
         for (const rp of remotePlayers.values()) {
           if (rp.alive && rp.team !== localTeam) {
+            rp.group.updateMatrixWorld(true);
             enemyHitMeshes.push(...rp.hitMeshes);
           }
         }
         const playerHits = raycaster.intersectObjects(enemyHitMeshes, false);
-        if (playerHits.length > 0 && playerHits[0].distance <= worldDist) {
-          const hit = playerHits[0];
-          hitPoint = hit.point.clone();
-          const targetId = hit.object.userData.playerId as string;
-          const isHead = Boolean(hit.object.userData.isHead);
+        const bestPlayerHit = pickPrioritizedHit(playerHits, 'playerId');
+
+        if (bestPlayerHit && bestPlayerHit.distance <= worldDist) {
+          hitPoint = bestPlayerHit.point.clone();
+          const targetId = bestPlayerHit.object.userData.playerId as string;
+          const isHead = Boolean(bestPlayerHit.object.userData.isHead);
           const rp = remotePlayers.get(targetId);
           if (rp && rp.alive) {
             didHitTarget = true;
-            const baseDmg = currentSlot === 3 && isHeavyKnife ? 90 : cfg.damage;
+            hitEnemyOrBarrel = true;
+            const baseDmg = currentSlot === 3 && isHeavyKnife ? 105 : cfg.damage;
             const finalDmg = Math.round(isHead ? baseDmg * cfg.headMultiplier : baseDmg);
             spawnImpactSparks(hitPoint, _rayDir.clone().negate(), true);
             soundFX.playHit(isHead);
             callbacksRef.current.onHitMarker(isHead);
             const targetZone = tacticalMap.zoneResolver(rp.group.position.x, rp.group.position.z);
-            mpClient.sendHit(targetId, finalDmg, isHead, cfg.shortLabel, targetZone);
+            mpClient.sendHit(targetId, finalDmg, isHead, cfg.shortLabel, targetZone, cfg.armorPen);
           }
-        } else if (worldHits.length > 0 && currentSlot !== 3) {
-          const wh = worldHits[0];
-          const normal = wh.face ? wh.face.normal.clone() : new THREE.Vector3(0, 1, 0);
-          spawnImpactSparks(wh.point, normal, false);
+        } else if (currentSlot === 3) {
+          let closestRp: RemotePlayerEntity | null = null;
+          let closestDist = cfg.range;
+          for (const rp of remotePlayers.values()) {
+            if (!rp.alive || rp.team === localTeam) continue;
+            const pCenter = new THREE.Vector3(rp.group.position.x, rp.group.position.y + 1.1, rp.group.position.z);
+            const toP = pCenter.sub(_rayOrigin);
+            const dist = toP.length();
+            if (dist <= closestDist && dist > 0.1) {
+              toP.divideScalar(dist);
+              if (toP.dot(_rayDir) > 0.84 && dist <= worldDist + 0.35) {
+                closestRp = rp;
+                closestDist = dist;
+              }
+            }
+          }
+          if (closestRp) {
+            didHitTarget = true;
+            hitEnemyOrBarrel = true;
+            const baseDmg = isHeavyKnife ? 105 : cfg.damage;
+            soundFX.playHit(false);
+            callbacksRef.current.onHitMarker(false);
+            const targetZone = tacticalMap.zoneResolver(closestRp.group.position.x, closestRp.group.position.z);
+            mpClient.sendHit(closestRp.id, baseDmg, false, cfg.shortLabel, targetZone, cfg.armorPen);
+          }
         }
+      }
+
+      // Check barrel hit (gunshot or knife direct hit or close knife slash sweep)
+      if (!hitEnemyOrBarrel) {
+        const hitBarrelId = activeWorldHit?.object.userData?.barrelId as string | undefined;
+        if (hitBarrelId) {
+          didHitTarget = true;
+          hitEnemyOrBarrel = true;
+          if (currentSlot === 3) callbacksRef.current.onHitMarker(false);
+          detonateBarrel(hitBarrelId, true);
+        } else if (currentSlot === 3) {
+          for (const b of tacticalMap.barrels) {
+            if (b.exploded) continue;
+            const toBarrel = b.position.clone().sub(_rayOrigin);
+            const dist = toBarrel.length();
+            if (dist <= 3.1 && dist > 0.1) {
+              toBarrel.divideScalar(dist);
+              if (toBarrel.dot(_rayDir) > 0.78) {
+                didHitTarget = true;
+                hitEnemyOrBarrel = true;
+                callbacksRef.current.onHitMarker(false);
+                detonateBarrel(b.id, true);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (!hitEnemyOrBarrel && activeWorldHit && currentSlot !== 3) {
+        const normal = activeWorldHit.face ? activeWorldHit.face.normal.clone() : new THREE.Vector3(0, 1, 0);
+        spawnImpactSparks(activeWorldHit.point, normal, false);
       }
 
       const tracerStart = camera.position
@@ -1955,17 +2194,40 @@ export function TacticalViewport({
         nearSite &&
         plantHeld
       ) {
+        if (bombState === 'idle') {
+          if (currentSlot !== 4) {
+            prePlantSlot = currentSlot;
+            currentSlot = 4;
+            equipAnim = 0.65;
+            setScoped(false);
+            syncSlotItemVisibility();
+          }
+          lastPlantDigitCount = 0;
+        }
         bombState = 'planting';
-        plantProgress = Math.min(1, plantProgress + dt / 2.3);
+        plantProgress = Math.min(1, plantProgress + dt / 2.8);
+        const digitCount = Math.min(7, Math.floor(plantProgress * 7) + 1);
+        if (digitCount > lastPlantDigitCount) {
+          for (let d = lastPlantDigitCount; d < digitCount; d++) {
+            soundFX.playC4KeypadBeep(d);
+          }
+          lastPlantDigitCount = digitCount;
+          plantCode = C4_CODE.slice(0, digitCount);
+          viewmodels.parts.updateC4Display(plantCode, false);
+          pushHud();
+        }
         if (plantProgress >= 1) {
           bombState = 'planted';
+          plantCode = C4_CODE;
+          viewmodels.parts.updateC4Display(C4_CODE, true);
           bombTimer = 40;
           plantedSite = nearSite;
           plantedWorldPos = playerPos.clone();
           c4Group.position.set(playerPos.x, playerPos.y, playerPos.z);
           c4Group.visible = true;
           money = Math.min(16000, money + 300);
-          soundFX.playBombBeep(true);
+          prePlantSlot = null;
+          soundFX.playC4Armed();
           if (currentMode === 'match') {
             mpClient.sendBombPlant(nearSite, playerPos.x, playerPos.y, playerPos.z);
           }
@@ -1975,6 +2237,16 @@ export function TacticalViewport({
       } else if (bombState === 'planting') {
         bombState = 'idle';
         plantProgress = 0;
+        plantCode = '';
+        lastPlantDigitCount = 0;
+        viewmodels.parts.updateC4Display('', false);
+        if (prePlantSlot !== null && prePlantSlot !== currentSlot) {
+          currentSlot = prePlantSlot;
+          equipAnim = 0.55;
+          syncSlotItemVisibility();
+        }
+        prePlantSlot = null;
+        pushHud();
       }
 
       if (
@@ -2399,6 +2671,11 @@ export function TacticalViewport({
           if (g.type === 'he') {
             spawnExplosion(pos, 1.0);
             if (!g.isRemote) {
+              tacticalMap.barrels.forEach((barrel) => {
+                if (!barrel.exploded && barrel.position.distanceTo(pos) < 6.8) {
+                  detonateBarrel(barrel.id, true);
+                }
+              });
               if (currentMode === 'training') {
                 bots.forEach((b) => {
                   if (!b.alive) return;
@@ -2416,7 +2693,7 @@ export function TacticalViewport({
                     const dmg = Math.round(95 * (1 - dist / 7.8));
                     if (dmg > 5) {
                       const z = tacticalMap.zoneResolver(rp.group.position.x, rp.group.position.z);
-                      mpClient.sendHit(rp.id, dmg, false, 'Граната HE', z);
+                      mpClient.sendHit(rp.id, dmg, false, 'Граната HE', z, 0.72);
                     }
                   }
                 }
