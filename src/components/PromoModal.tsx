@@ -67,7 +67,7 @@ export function PromoModal({ open, flyUnlocked, onRedeem, onClose }: PromoModalP
                     setCodeInput(e.target.value);
                     if (feedback) setFeedback(null);
                   }}
-                  placeholder="Наприклад: 4445"
+                  placeholder="Введіть код"
                   autoFocus
                   maxLength={24}
                   className="flex-1 px-3 py-2.5 rounded-lg bg-stone-950 border border-stone-700 text-sm font-mono tracking-wider text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400"
