@@ -22,14 +22,18 @@ import {
 } from '../game/skins';
 import { GameMode, RoomSnapshot, TeamId } from '../game/multiplayerTypes';
 import { ConnectionStatus } from '../game/multiplayerClient';
+import heroArenaImg from '../assets/images/hero_sandstone_arena_1797535862762.jpg';
+import mapSandstoneImg from '../assets/images/map_sandstone_yard_1797535863021.jpg';
+import mapReactorImg from '../assets/images/map_nordic_reactor_1797535862813.jpg';
+import mapBazaarImg from '../assets/images/map_crimson_bazaar_1797535863139.jpg';
 
 const MAP_ARTWORK: Record<MapId, string> = {
-  sandstone: '/src/assets/images/map_sandstone_yard_1797535863021.jpg',
-  reactor: '/src/assets/images/map_nordic_reactor_1797535862813.jpg',
-  bazaar: '/src/assets/images/map_crimson_bazaar_1797535863139.jpg',
+  sandstone: mapSandstoneImg,
+  reactor: mapReactorImg,
+  bazaar: mapBazaarImg,
 };
 
-const HERO_IMAGE = '/src/assets/images/hero_sandstone_arena_1797535862762.jpg';
+const HERO_IMAGE = heroArenaImg;
 
 const MAP_CALLOUTS: Record<MapId, string> = {
   sandstone: 'Мід з воротами · Рампа A · Колонада B',
