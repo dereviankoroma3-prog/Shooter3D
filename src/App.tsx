@@ -7,6 +7,7 @@ import {
   Code2,
   Copy,
   Crosshair,
+  Feather,
   Flame,
   LogOut,
   Palette,
@@ -15,6 +16,7 @@ import {
   ShoppingBag,
   Sparkles,
   Swords,
+  Ticket,
   Users,
   Volume2,
   VolumeX,
@@ -23,6 +25,7 @@ import { HudSnapshot, KillFeedItem, TacticalViewport } from './components/Tactic
 import { PythonCodeModal } from './components/PythonCodeModal';
 import { BuyItemId, BuyMenuModal } from './components/BuyMenuModal';
 import { SkinsModal } from './components/SkinsModal';
+import { PromoModal } from './components/PromoModal';
 import { GameWebsite } from './components/GameWebsite';
 import { MapId, MAPS_META } from './game/map';
 import { WEAPON_CONFIGS, WeaponSlot } from './game/weapons';
@@ -37,6 +40,18 @@ import { GameMode, RoomSnapshot, TeamId } from './game/multiplayerTypes';
 import { ConnectionStatus, mpClient } from './game/multiplayerClient';
 
 const LOADOUT_STORAGE_KEY = 'cs2_tactical_loadout_v1';
+const PROMO_STORAGE_KEY = 'cs2_tactical_promos_v1';
+
+function loadSavedFlyUnlocked(): boolean {
+  try {
+    const raw = localStorage.getItem(PROMO_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { flyUnlocked?: unknown };
+    return parsed.flyUnlocked === true;
+  } catch {
+    return false;
+  }
+}
 
 function loadSavedLoadout(): PlayerLoadout {
   try {
@@ -68,6 +83,7 @@ const INITIAL_HUD: HudSnapshot = {
   scoped: false,
   reloading: false,
   crouching: false,
+  flyActive: false,
   ammo: {
     1: { mag: WEAPON_CONFIGS[1].magSize, reserve: WEAPON_CONFIGS[1].reserveStart },
     2: { mag: WEAPON_CONFIGS[2].magSize, reserve: WEAPON_CONFIGS[2].reserveStart },
@@ -133,6 +149,8 @@ export default function App() {
   const [codeModalOpen, setCodeModalOpen] = useState(false);
   const [buyModalOpen, setBuyModalOpen] = useState(false);
   const [skinsModalOpen, setSkinsModalOpen] = useState(false);
+  const [promoModalOpen, setPromoModalOpen] = useState(false);
+  const [flyUnlocked, setFlyUnlocked] = useState<boolean>(loadSavedFlyUnlocked);
   const [scoreboardOpen, setScoreboardOpen] = useState(false);
   const [buyRequest, setBuyRequest] = useState<{ item: BuyItemId; token: number } | null>(null);
   const [muted, setMuted] = useState(false);
@@ -372,6 +390,7 @@ export default function App() {
     if (document.pointerLockElement) document.exitPointerLock();
     setBuyModalOpen(false);
     setSkinsModalOpen(false);
+    setPromoModalOpen(false);
     setCodeModalOpen(true);
   };
 
@@ -379,6 +398,7 @@ export default function App() {
     if (document.pointerLockElement) document.exitPointerLock();
     setCodeModalOpen(false);
     setSkinsModalOpen(false);
+    setPromoModalOpen(false);
     setBuyModalOpen(true);
   }, []);
 
@@ -386,7 +406,39 @@ export default function App() {
     if (document.pointerLockElement) document.exitPointerLock();
     setCodeModalOpen(false);
     setBuyModalOpen(false);
+    setPromoModalOpen(false);
     setSkinsModalOpen(true);
+  };
+
+  const openPromoModal = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    setCodeModalOpen(false);
+    setBuyModalOpen(false);
+    setSkinsModalOpen(false);
+    setPromoModalOpen(true);
+  };
+
+  const handleRedeemPromo = (rawCode: string): { ok: boolean; message: string } => {
+    const clean = rawCode.trim();
+    if (!clean) {
+      return { ok: false, message: 'Введіть промокод.' };
+    }
+    if (clean === '4445') {
+      const already = flyUnlocked;
+      setFlyUnlocked(true);
+      try {
+        localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify({ flyUnlocked: true }));
+      } catch {
+        // Ignore storage errors
+      }
+      return {
+        ok: true,
+        message: already
+          ? 'Промокод 4445 вже активовано — функція Fly доступна (клавіша Num).'
+          : 'Промокод 4445 активовано! Функцію Fly розблоковано — перемикайте клавішею Num.',
+      };
+    }
+    return { ok: false, message: 'Невірний промокод. Перевірте код і спробуйте ще раз.' };
   };
 
   const handleBuyItem = (item: BuyItemId) => {
@@ -446,6 +498,7 @@ export default function App() {
     }
     setScoreboardOpen(false);
     setBuyModalOpen(false);
+    setPromoModalOpen(false);
     setIsLocked(false);
     setFlashAlpha(0);
     setInArena(false);
@@ -477,7 +530,7 @@ export default function App() {
             : `${hud.ammo[hud.slot].mag} / ${hud.ammo[hud.slot].reserve}`;
 
   const currentMapMeta = MAPS_META.find((m) => m.id === selectedMap) ?? MAPS_META[0];
-  const anyModalOpen = codeModalOpen || buyModalOpen || skinsModalOpen;
+  const anyModalOpen = codeModalOpen || buyModalOpen || skinsModalOpen || promoModalOpen;
   const crosshairGap = 4 + Math.min(18, Math.round(hud.crosshairSpread));
   const activeCharSkin = getCharacterSkin(loadout.characterSkin);
   const activeWeaponSkin =
@@ -500,6 +553,7 @@ export default function App() {
           joinCodeInput={joinCodeInput}
           copiedCode={copiedCode}
           loadout={loadout}
+          flyUnlocked={flyUnlocked}
           mpState={mpState}
           onSelectMode={handleSelectMode}
           onSelectMap={setSelectedMap}
@@ -515,6 +569,7 @@ export default function App() {
           onPlayMatch={handleStartMatch}
           onOpenSkins={openSkinsModal}
           onOpenPython={openCodeModal}
+          onOpenPromos={openPromoModal}
         />
       ) : (
         <div className="fixed inset-0 z-40 bg-stone-950 overflow-hidden select-none">
@@ -527,6 +582,7 @@ export default function App() {
             localPlayerId={mpState.playerId}
             activeSlot={selectedSlot}
             isModalOpen={anyModalOpen}
+            flyUnlocked={flyUnlocked}
             buyRequest={buyRequest}
             onPointerLockChange={setIsLocked}
             onHudUpdate={handleHudUpdate}
@@ -719,6 +775,19 @@ export default function App() {
                 <span>{hud.zone}</span>
                 <span aria-hidden="true">·</span>
                 <span>Фраги: {hud.kills}</span>
+                {flyUnlocked && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono font-semibold ${
+                        hud.flyActive ? 'text-sky-300' : 'text-stone-400'
+                      }`}
+                    >
+                      <Feather className="w-3 h-3" />
+                      Fly [Num]: {hud.flyActive ? 'УВІМК' : 'ВИМК'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -1099,19 +1168,33 @@ export default function App() {
                         : 'Тренування з ботами CT'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={openSkinsModal}
-                    className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-stone-800 hover:bg-stone-700 border border-white/10 text-stone-100 transition-colors cursor-pointer"
-                  >
-                    <span
-                      className="w-3.5 h-3.5 rounded-sm border border-white/25"
-                      style={{
-                        background: `linear-gradient(135deg, ${activeCharSkin.swatchPrimary} 55%, ${activeCharSkin.swatchSecondary} 100%)`,
-                      }}
-                    />
-                    Скіни · {loadout.nickname}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openPromoModal}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                        flyUnlocked
+                          ? 'bg-sky-500/15 border-sky-400/40 text-sky-300 hover:bg-sky-500/25'
+                          : 'bg-stone-800 border-white/10 text-stone-100 hover:bg-stone-700'
+                      }`}
+                    >
+                      <Ticket className="w-3.5 h-3.5 text-amber-400" />
+                      Промокоди
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openSkinsModal}
+                      className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-stone-800 hover:bg-stone-700 border border-white/10 text-stone-100 transition-colors cursor-pointer"
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-sm border border-white/25"
+                        style={{
+                          background: `linear-gradient(135deg, ${activeCharSkin.swatchPrimary} 55%, ${activeCharSkin.swatchSecondary} 100%)`,
+                        }}
+                      />
+                      Скіни · {loadout.nickname}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Mode / Room Switch inside Pause */}
@@ -1212,6 +1295,12 @@ export default function App() {
                   <div><span className="font-mono text-amber-400">E</span> — закласти / зняти C4</div>
                   <div><span className="font-mono text-amber-400">G / Q / F</span> — HE / Дим / Флеш</div>
                   <div><span className="font-mono text-amber-400">B / C / Tab</span> — закуп / присід</div>
+                  {flyUnlocked && (
+                    <div className="col-span-2 sm:col-span-3 text-sky-300">
+                      <span className="font-mono font-semibold text-sky-300">Num</span> — увімк./вимк. Fly ·{' '}
+                      <span className="font-mono">Space / C</span> — вгору / вниз
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -1268,6 +1357,13 @@ export default function App() {
       />
 
       <PythonCodeModal open={codeModalOpen} onClose={() => setCodeModalOpen(false)} />
+
+      <PromoModal
+        open={promoModalOpen}
+        flyUnlocked={flyUnlocked}
+        onRedeem={handleRedeemPromo}
+        onClose={() => setPromoModalOpen(false)}
+      />
     </>
   );
 }

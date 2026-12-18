@@ -46,6 +46,7 @@ export interface HudSnapshot {
   scoped: boolean;
   reloading: boolean;
   crouching: boolean;
+  flyActive: boolean;
   ammo: Record<1 | 2, { mag: number; reserve: number }>;
   hp: number;
   armor: number;
@@ -97,6 +98,7 @@ interface TacticalViewportProps {
   localPlayerId: string | null;
   activeSlot: WeaponSlot;
   isModalOpen: boolean;
+  flyUnlocked: boolean;
   buyRequest: { item: BuyItemId; token: number } | null;
   onPointerLockChange: (locked: boolean) => void;
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -174,6 +176,7 @@ export function TacticalViewport({
   localPlayerId,
   activeSlot,
   isModalOpen,
+  flyUnlocked,
   buyRequest,
   onPointerLockChange,
   onHudUpdate,
@@ -197,6 +200,9 @@ export function TacticalViewport({
 
   const modalOpenRef = useRef(isModalOpen);
   modalOpenRef.current = isModalOpen;
+
+  const flyUnlockedRef = useRef(flyUnlocked);
+  flyUnlockedRef.current = flyUnlocked;
 
   const gameModeRef = useRef<GameMode>(gameMode);
   gameModeRef.current = gameMode;
@@ -449,6 +455,7 @@ export function TacticalViewport({
     let cameraRoll = 0;
     let grounded = true;
     let isCrouching = false;
+    let flyActive = false;
 
     let pointerLockGraceFrames = 0;
     let pointerLockTimestamp = 0;
@@ -973,6 +980,7 @@ export function TacticalViewport({
         scoped: isScoped,
         reloading: isReloading,
         crouching: isCrouching,
+        flyActive: Boolean(flyUnlockedRef.current && flyActive),
         ammo: {
           1: { ...ammoState[1] },
           2: { ...ammoState[2] },
@@ -1665,6 +1673,18 @@ export function TacticalViewport({
         return;
       }
       if (modalOpenRef.current) return;
+      if ((e.code === 'NumLock' || e.key === 'NumLock') && flyUnlockedRef.current) {
+        e.preventDefault();
+        if (!e.repeat) {
+          flyActive = !flyActive;
+          playerVel.y = 0;
+          if (flyActive) {
+            grounded = false;
+          }
+          pushHud();
+        }
+        return;
+      }
       keys[e.code] = true;
       if (e.code === 'Digit1') switchSlot(1);
       else if (e.code === 'Digit2') switchSlot(2);
@@ -1678,7 +1698,13 @@ export function TacticalViewport({
       else if (e.code === 'KeyB') {
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         callbacksRef.current.onOpenBuyMenu();
-      } else if (e.code === 'Space' && grounded && document.pointerLockElement === canvas && hp > 0) {
+      } else if (
+        e.code === 'Space' &&
+        !(flyUnlockedRef.current && flyActive) &&
+        grounded &&
+        document.pointerLockElement === canvas &&
+        hp > 0
+      ) {
         playerVel.y = JUMP_VEL;
         grounded = false;
       }
@@ -2289,17 +2315,23 @@ export function TacticalViewport({
         }
       }
 
-      // Movement, Crouch & Strafe Tilt
-      isCrouching = Boolean(locked && (keys['KeyC'] || keys['ControlLeft']));
+      // Movement, Crouch, Fly & Strafe Tilt
+      const isFlyMode = Boolean(flyUnlockedRef.current && flyActive && hp > 0);
+      isCrouching = isFlyMode ? false : Boolean(locked && (keys['KeyC'] || keys['ControlLeft']));
       currentEyeHeight = THREE.MathUtils.damp(currentEyeHeight, isCrouching ? CROUCH_EYE : STAND_EYE, 14, dt);
 
       let moveLen = 0;
       let strafeInput = 0;
       if (locked && hp > 0 && bombState !== 'planting' && defuseProgress === 0) {
         const cfg = WEAPON_CONFIGS[currentSlot];
-        const isWalking = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
-        const speed =
-          cfg.moveSpeed * (isScoped ? 0.52 : isCrouching ? 0.54 : isWalking ? 0.58 : 1.0);
+        const isBoostOrWalk = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
+        const speed = isFlyMode
+          ? isScoped
+            ? 7.5
+            : isBoostOrWalk
+              ? 24.0
+              : 15.0
+          : cfg.moveSpeed * (isScoped ? 0.52 : isCrouching ? 0.54 : isBoostOrWalk ? 0.58 : 1.0);
 
         _forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
         _right.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -2325,9 +2357,20 @@ export function TacticalViewport({
           playerVel.x = THREE.MathUtils.damp(playerVel.x, 0, 14, dt);
           playerVel.z = THREE.MathUtils.damp(playerVel.z, 0, 14, dt);
         }
+
+        if (isFlyMode) {
+          const vSpeed = isBoostOrWalk ? 16.0 : 11.0;
+          let targetVy = 0;
+          if (keys['Space']) targetVy += vSpeed;
+          if (keys['KeyC'] || keys['ControlLeft']) targetVy -= vSpeed;
+          playerVel.y = THREE.MathUtils.damp(playerVel.y, targetVy, 12, dt);
+        }
       } else {
         playerVel.x = THREE.MathUtils.damp(playerVel.x, 0, 12, dt);
         playerVel.z = THREE.MathUtils.damp(playerVel.z, 0, 12, dt);
+        if (isFlyMode) {
+          playerVel.y = THREE.MathUtils.damp(playerVel.y, 0, 12, dt);
+        }
       }
 
       playerPos.x += playerVel.x * dt;
@@ -2335,23 +2378,39 @@ export function TacticalViewport({
       playerPos.z += playerVel.z * dt;
       resolveHorizontal(playerPos);
 
-      playerVel.y -= GRAVITY * dt;
-      playerPos.y += playerVel.y * dt;
-      const supportY = getSupportHeight(playerPos.x, playerPos.z, playerPos.y);
-      if (playerPos.y <= supportY) {
-        playerPos.y = supportY;
-        playerVel.y = 0;
-        grounded = true;
-      } else {
+      if (isFlyMode) {
+        playerPos.x = THREE.MathUtils.clamp(playerPos.x, -82.5, 82.5);
+        playerPos.z = THREE.MathUtils.clamp(playerPos.z, -82.5, 82.5);
+        playerPos.y += playerVel.y * dt;
+        const supportY = getSupportHeight(playerPos.x, playerPos.z, playerPos.y);
+        if (playerPos.y < supportY) {
+          playerPos.y = supportY;
+          if (playerVel.y < 0) playerVel.y = 0;
+        }
+        if (playerPos.y > 44) {
+          playerPos.y = 44;
+          if (playerVel.y > 0) playerVel.y = 0;
+        }
         grounded = false;
+      } else {
+        playerVel.y -= GRAVITY * dt;
+        playerPos.y += playerVel.y * dt;
+        const supportY = getSupportHeight(playerPos.x, playerPos.z, playerPos.y);
+        if (playerPos.y <= supportY) {
+          playerPos.y = supportY;
+          playerVel.y = 0;
+          grounded = true;
+        } else {
+          grounded = false;
+        }
       }
 
       currentZone = tacticalMap.zoneResolver(playerPos.x, playerPos.z);
 
       // Dynamic crosshair spread calculation
       const targetSpread =
-        (!grounded ? 16 : 0) +
-        moveLen * 1.45 +
+        (isFlyMode ? 3.5 : !grounded ? 16 : 0) +
+        moveLen * (isFlyMode ? 0.65 : 1.45) +
         recoilPitch * 180 +
         (isCrouching ? -2 : 0);
       currentSpread = THREE.MathUtils.damp(currentSpread, Math.max(0, targetSpread), 14, dt);

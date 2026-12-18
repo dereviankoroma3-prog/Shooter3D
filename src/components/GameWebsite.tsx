@@ -11,6 +11,7 @@ import {
   Play,
   Shield,
   Swords,
+  Ticket,
   Users,
 } from 'lucide-react';
 import { MapId, MAPS_META } from '../game/map';
@@ -48,6 +49,7 @@ interface GameWebsiteProps {
   joinCodeInput: string;
   copiedCode: boolean;
   loadout: PlayerLoadout;
+  flyUnlocked: boolean;
   mpState: {
     status: ConnectionStatus;
     playerId: string | null;
@@ -68,6 +70,7 @@ interface GameWebsiteProps {
   onPlayMatch: () => void;
   onOpenSkins: () => void;
   onOpenPython: () => void;
+  onOpenPromos: () => void;
 }
 
 export function GameWebsite({
@@ -77,6 +80,7 @@ export function GameWebsite({
   joinCodeInput,
   copiedCode,
   loadout,
+  flyUnlocked,
   mpState,
   onSelectMode,
   onSelectMap,
@@ -92,6 +96,7 @@ export function GameWebsite({
   onPlayMatch,
   onOpenSkins,
   onOpenPython,
+  onOpenPromos,
 }: GameWebsiteProps) {
   const [heroImgError, setHeroImgError] = useState(false);
   const [mapImgErrors, setMapImgErrors] = useState<Partial<Record<MapId, boolean>>>({});
@@ -119,7 +124,7 @@ export function GameWebsite({
     <div id="top" className="min-h-screen bg-stone-950 text-stone-100 select-text">
       {/* Three-Zone Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-stone-950/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
           <a
             href="#top"
             className="font-display text-lg font-bold tracking-tight text-stone-100 whitespace-nowrap shrink-0"
@@ -145,7 +150,19 @@ export function GameWebsite({
             </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenPromos}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                flyUnlocked
+                  ? 'bg-sky-500/15 border-sky-400/40 text-sky-300 hover:bg-sky-500/25'
+                  : 'bg-stone-900 border-white/15 text-stone-200 hover:bg-stone-800'
+              }`}
+            >
+              <Ticket className="w-3.5 h-3.5 text-amber-400" />
+              Промокоди
+            </button>
             <button
               type="button"
               onClick={handlePrimaryPlay}
