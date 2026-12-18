@@ -59,7 +59,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
     fCtx.lineTo(512, p);
     fCtx.stroke();
   }
-  const sandFloor = finalizeTexture(fCanvas, maxAnisotropy, 18, 18);
+  const sandFloor = finalizeTexture(fCanvas, maxAnisotropy, 40, 40);
 
   // 2. Sandstone wall
   const [wCanvas, wCtx] = createCanvas(512);
@@ -78,7 +78,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
   wCtx.fillStyle = 'rgba(148, 118, 82, 0.35)';
   wCtx.fillRect(0, 46, 512, 8);
   wCtx.fillRect(0, 448, 512, 14);
-  const sandWall = finalizeTexture(wCanvas, maxAnisotropy, 2, 1);
+  const sandWall = finalizeTexture(wCanvas, maxAnisotropy, 4, 1);
 
   // 3. Industrial concrete
   const [cCanvas, cCtx] = createCanvas(512);
@@ -91,7 +91,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
   cCtx.strokeStyle = 'rgba(48,50,54,0.35)';
   cCtx.lineWidth = 3;
   cCtx.strokeRect(4, 4, 504, 504);
-  const concrete = finalizeTexture(cCanvas, maxAnisotropy, 4, 4);
+  const concrete = finalizeTexture(cCanvas, maxAnisotropy, 8, 8);
 
   // 4. Military wooden crate
   const [wcCanvas, wcCtx] = createCanvas(256);
@@ -142,7 +142,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
       tCtx.fillRect(x, y, 4, 64);
     }
   }
-  const terracotta = finalizeTexture(tCanvas, maxAnisotropy, 2, 1);
+  const terracotta = finalizeTexture(tCanvas, maxAnisotropy, 4, 1);
 
   // 7. Nordic Reactor Floor (cold industrial asphalt/concrete grid with hazard stripe)
   const [rfCanvas, rfCtx] = createCanvas(512);
@@ -162,7 +162,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
     rfCtx.lineTo(512, p);
     rfCtx.stroke();
   }
-  const reactorFloor = finalizeTexture(rfCanvas, maxAnisotropy, 16, 16);
+  const reactorFloor = finalizeTexture(rfCanvas, maxAnisotropy, 36, 36);
 
   // 8. Nordic Reactor Corrugated Wall
   const [rwCanvas, rwCtx] = createCanvas(512);
@@ -187,7 +187,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
     rwCtx.closePath();
     rwCtx.fill();
   }
-  const reactorWall = finalizeTexture(rwCanvas, maxAnisotropy, 3, 1);
+  const reactorWall = finalizeTexture(rwCanvas, maxAnisotropy, 6, 1);
 
   // 9. Blue Industrial Shipping Container
   const [sbCanvas, sbCtx] = createCanvas(256);
@@ -215,7 +215,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
       bfCtx.fillRect(col * 64 + 3, row * 64 + 3, 58, 58);
     }
   }
-  const bazaarFloor = finalizeTexture(bfCanvas, maxAnisotropy, 14, 14);
+  const bazaarFloor = finalizeTexture(bfCanvas, maxAnisotropy, 32, 32);
 
   // 11. Crimson Bazaar Plaster Wall
   const [bwCanvas, bwCtx] = createCanvas(512);
@@ -229,7 +229,7 @@ export function createMapTextures(maxAnisotropy: number): MapTexturePack {
     bwCtx.fillStyle = Math.random() > 0.5 ? 'rgba(255,235,215,0.1)' : 'rgba(60,20,15,0.1)';
     bwCtx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
   }
-  const bazaarWall = finalizeTexture(bwCanvas, maxAnisotropy, 2, 1);
+  const bazaarWall = finalizeTexture(bwCanvas, maxAnisotropy, 4, 1);
 
   // 12. Site A & B Decals
   const makeDecal = (letter: string, ringColor: string) => {

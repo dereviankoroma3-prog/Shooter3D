@@ -223,7 +223,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
 
   const addSiteDecal = (x: number, y: number, z: number, tex: THREE.CanvasTexture) => {
     const decal = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.8, 3.8),
+      new THREE.PlaneGeometry(5.6, 5.6),
       new THREE.MeshBasicMaterial({
         map: tex,
         transparent: true,
@@ -272,7 +272,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
   };
 
   // =========================================================================
-  // MAP 1: SANDSTONE YARD (Desert Fortress)
+  // MAP 1: SANDSTONE YARD (5x Desert Fortress · 172 x 172)
   // =========================================================================
   if (mapId === 'sandstone') {
     const matFloor = new THREE.MeshStandardMaterial({ map: textures.sandFloor, roughness: 0.92, metalness: 0.02 });
@@ -280,76 +280,117 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     const matTerracotta = new THREE.MeshStandardMaterial({ map: textures.terracotta, roughness: 0.85, metalness: 0.04 });
 
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(340, 340),
+      new THREE.PlaneGeometry(760, 760),
       new THREE.MeshStandardMaterial({ color: 0xc9ac7d, roughness: 0.98 }),
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.05;
     group.add(outerGround);
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(76, 76), matFloor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(172, 172), matFloor);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     group.add(floor);
     shootableWorldMeshes.push(floor);
 
-    addBox(0, 3.6, 37, 76, 7.2, 2, matWall);
-    addBox(0, 3.6, -37, 76, 7.2, 2, matWall);
-    addBox(37, 3.6, 0, 2, 7.2, 76, matWall);
-    addBox(-37, 3.6, 0, 2, 7.2, 76, matWall);
+    // Outer perimeter fortress walls
+    addBox(0, 4.0, 85, 172, 8.0, 2.4, matWall);
+    addBox(0, 4.0, -85, 172, 8.0, 2.4, matWall);
+    addBox(85, 4.0, 0, 2.4, 8.0, 172, matWall);
+    addBox(-85, 4.0, 0, 2.4, 8.0, 172, matWall);
 
-    for (const [dx, dz, dw, dh, dd] of [[-68, -45, 36, 14, 24], [65, -55, 42, 18, 28], [-72, 48, 38, 16, 32], [70, 52, 44, 21, 30]]) {
-      const mesa = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, dd), new THREE.MeshStandardMaterial({ color: 0xc29e6d, roughness: 0.95 }));
+    for (const [dx, dz, dw, dh, dd] of [
+      [-155, -105, 72, 24, 52],
+      [150, -120, 82, 30, 58],
+      [-160, 110, 76, 26, 62],
+      [155, 115, 84, 34, 60],
+    ]) {
+      const mesa = new THREE.Mesh(
+        new THREE.BoxGeometry(dw, dh, dd),
+        new THREE.MeshStandardMaterial({ color: 0xc29e6d, roughness: 0.95 }),
+      );
       mesa.position.set(dx, dh / 2 - 0.2, dz);
       group.add(mesa);
     }
 
     // Mid arched gates + double steel doors
-    addBox(-10.5, 3.2, 2, 9, 6.4, 2.2, matTerracotta);
-    addBox(10.5, 3.2, 2, 9, 6.4, 2.2, matTerracotta);
-    addBox(0, 5.4, 2, 12, 2.0, 2.2, matTerracotta);
-    addBox(-2.8, 1.8, 2.2, 3.2, 3.6, 0.45, matMetalCrate);
-    addBox(2.8, 1.8, 1.7, 3.2, 3.6, 0.45, matMetalCrate);
+    addBox(-24, 3.4, 4, 24, 6.8, 2.6, matTerracotta);
+    addBox(24, 3.4, 4, 24, 6.8, 2.6, matTerracotta);
+    addBox(0, 5.8, 4, 24, 2.0, 2.6, matTerracotta);
+    addBox(-5.2, 1.9, 4.6, 4.8, 3.8, 0.55, matMetalCrate);
+    addBox(5.2, 1.9, 3.4, 4.8, 3.8, 0.55, matMetalCrate);
 
-    addBox(-4.6, 0.85, -10.5, 2.2, 1.7, 2.2, matWoodCrate);
-    addBox(5.5, 0.9, -9.0, 2.6, 1.8, 2.0, matMetalCrate);
-    addBox(0, 0.7, 13.5, 2.8, 1.4, 2.0, matWoodCrate);
-    addBox(-14, 1.9, -18.5, 9, 3.8, 2.0, matWall);
-    addBox(14, 1.9, -18.5, 9, 3.8, 2.0, matWall);
-    addBarrel(-9.2, 0, -18.5);
-    addBarrel(9.2, 0, -18.5);
+    // Mid & T-spawn cover crates and barricades
+    addBox(-11, 0.9, -22, 2.6, 1.8, 2.6, matWoodCrate);
+    addBox(12, 0.95, -20, 2.8, 1.9, 2.4, matMetalCrate);
+    addBox(0, 0.75, -10, 2.8, 1.5, 2.2, matWoodCrate);
+    addBox(0, 0.75, 28, 3.2, 1.5, 2.4, matWoodCrate);
+    addBox(-11, 0.9, 20, 2.4, 1.8, 2.2, matMetalCrate);
+    addBox(11, 0.9, 22, 2.4, 1.8, 2.2, matWoodCrate);
+    addBox(0, 0.85, -38, 2.8, 1.7, 2.4, matWoodCrate);
+    addBox(-30, 2.0, -44, 18, 4.0, 2.4, matWall);
+    addBox(30, 2.0, -44, 18, 4.0, 2.4, matWall);
+    addBarrel(-19, 0, -44);
+    addBarrel(19, 0, -44);
+    addBarrel(5, 0, 16);
 
-    // Site A
-    addBox(24, 0.7, 16, 20, 1.4, 20, matConcrete, true, true);
-    addRamp(9.5, 14.0, 16, 5.5, 9.5, 14.0, 0, 1.4, matConcrete);
-    addBox(24.5, 2.2, 18.5, 2.4, 1.6, 2.4, matWoodCrate);
-    addBox(24.5, 3.7, 18.5, 1.8, 1.4, 1.8, matWoodCrate);
-    addBox(27.2, 2.2, 15.5, 2.2, 1.6, 2.2, matMetalCrate);
-    addBox(18.5, 2.1, 11.5, 2.2, 1.4, 2.2, matWoodCrate);
-    addBarrel(28.5, 1.4, 21.5);
-    addBox(21, 3.2, 26.5, 14, 6.4, 2.0, matWall);
-    addBox(15, 2.6, 8, 2.2, 5.2, 8.0, matTerracotta);
-    addSiteDecal(22, 1.42, 16, textures.siteADecal);
+    // Site A (44 x 42 elevated fortress deck, y = 1.4)
+    addBox(56, 0.7, 37, 44, 1.4, 42, matConcrete, true, true);
+    addRamp(26, 34, 37, 8.5, 26, 34, 0, 1.4, matConcrete);
+    addBox(54, 2.2, 41, 2.6, 1.6, 2.6, matWoodCrate);
+    addBox(54, 3.7, 41, 1.9, 1.4, 1.9, matWoodCrate);
+    addBox(62, 2.2, 34, 2.4, 1.6, 2.4, matMetalCrate);
+    addBox(44, 2.1, 28, 2.4, 1.4, 2.4, matWoodCrate);
+    addBox(65, 2.25, 47, 2.6, 1.7, 2.4, matMetalCrate);
+    addBox(46, 2.1, 48, 2.4, 1.4, 2.2, matWoodCrate);
+    addBarrel(66, 1.4, 42);
+    addBarrel(43, 1.4, 33);
+    addBox(52, 3.2, 59, 32, 6.4, 2.4, matWall);
+    addBox(35.5, 2.7, 21, 2.6, 5.4, 14, matTerracotta);
+    addSiteDecal(52, 1.42, 37, textures.siteADecal);
 
-    // Site B
-    addBox(-24, 0.55, 16, 20, 1.1, 22, matConcrete, true, true);
-    addRamp(-14.0, -9.5, 16, 5.5, -9.5, -14.0, 0, 1.1, matConcrete);
-    addBox(-23, 1.9, 15, 2.4, 1.6, 2.4, matWoodCrate);
-    addBox(-26.5, 2.0, 19.5, 2.6, 1.8, 2.2, matMetalCrate);
-    addBox(-19.5, 1.8, 22.5, 2.0, 1.4, 2.0, matWoodCrate);
-    addBox(-15, 2.6, 7.5, 2.2, 5.2, 9.0, matTerracotta);
-    addBox(-24, 3.2, 27.5, 16, 6.4, 2.0, matTerracotta);
-    addBarrel(-29.5, 1.1, 13);
-    addSiteDecal(-22, 1.12, 16, textures.siteBDecal);
+    // Site B (44 x 46 elevated courtyard deck, y = 1.1)
+    addBox(-56, 0.55, 37, 44, 1.1, 46, matConcrete, true, true);
+    addRamp(-34, -26, 37, 8.5, -26, -34, 0, 1.1, matConcrete);
+    addBox(-53, 1.9, 34, 2.6, 1.6, 2.6, matWoodCrate);
+    addBox(-62, 2.0, 44, 2.8, 1.8, 2.4, matMetalCrate);
+    addBox(-45, 1.85, 50, 2.4, 1.5, 2.4, matWoodCrate);
+    addBox(-64, 1.95, 26, 2.4, 1.7, 2.2, matMetalCrate);
+    addBox(-46, 1.8, 26, 2.2, 1.4, 2.2, matWoodCrate);
+    addBox(-35.5, 2.7, 20, 2.6, 5.4, 16, matTerracotta);
+    addBox(-56, 3.2, 61, 34, 6.4, 2.4, matTerracotta);
+    addBarrel(-67, 1.1, 32);
+    addBarrel(-49, 1.1, 43);
+    addSiteDecal(-52, 1.12, 37, textures.siteBDecal);
 
-    for (const [px, pz] of [[-18, 26], [-26, 26], [28, 6], [28, -6]]) {
-      addBox(px, 2.8, pz, 1.2, 5.6, 1.2, matTerracotta);
+    // Colonade pillars & Long A / Tunnel B lane dividers
+    for (const [px, pz] of [
+      [-44, 58],
+      [-64, 58],
+      [64, 12],
+      [64, -12],
+      [64, -36],
+      [-64, -12],
+      [-64, -36],
+    ]) {
+      addBox(px, 2.8, pz, 1.8, 5.6, 1.8, matTerracotta);
     }
-    addBox(24, 1.8, -8, 2.2, 3.6, 10, matWall);
-    addBox(-24, 2.4, -7, 2.2, 4.8, 11, matWall);
-    addBox(0, 0.5, 29, 16, 1.0, 8, matConcrete, true, true);
-    addBox(-4.5, 1.8, 25.5, 2.0, 1.6, 1.8, matMetalCrate);
-    addBox(4.5, 1.8, 25.5, 2.0, 1.6, 1.8, matWoodCrate);
+    addBox(56, 2.0, -18, 2.6, 4.0, 24, matWall);
+    addBox(-56, 2.4, -16, 2.6, 4.8, 26, matWall);
+    addBox(44, 0.9, -6, 2.6, 1.8, 2.4, matWoodCrate);
+    addBox(66, 0.9, -24, 2.6, 1.8, 2.4, matMetalCrate);
+    addBox(-44, 0.9, -8, 2.6, 1.8, 2.4, matWoodCrate);
+    addBox(-66, 0.9, -26, 2.6, 1.8, 2.4, matMetalCrate);
+    addBarrel(52, 0, -4);
+    addBarrel(-50, 0, -4);
+
+    // CT Balcony with flanking ramps
+    addBox(0, 0.5, 66, 38, 1.0, 16, matConcrete, true, true);
+    addRamp(-26, -19, 66, 7.0, -26, -19, 0, 1.0, matConcrete);
+    addRamp(19, 26, 66, 7.0, 26, 19, 0, 1.0, matConcrete);
+    addBox(-10, 1.8, 59, 2.4, 1.6, 2.0, matMetalCrate);
+    addBox(10, 1.8, 59, 2.4, 1.6, 2.0, matWoodCrate);
+    addBox(0, 1.75, 61, 2.6, 1.5, 2.0, matWoodCrate);
 
     return {
       id: mapId,
@@ -358,41 +399,41 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       ramps,
       shootableWorldMeshes,
       barrels,
-      playerSpawn: new THREE.Vector3(0, 0, -26),
+      playerSpawn: new THREE.Vector3(0, 0, -64),
       botSpawns: [
-        { x: 0, y: 0, z: 16.5, patrolRange: 4.5, axis: 'x', zoneName: 'Мід' },
-        { x: 21.5, y: 1.4, z: 14.2, patrolRange: 3.4, axis: 'x', zoneName: 'Плент A' },
-        { x: -19.8, y: 1.1, z: 13.0, patrolRange: 3.2, axis: 'z', zoneName: 'Плент B' },
-        { x: 0, y: 1.0, z: 28.5, patrolRange: 4.8, axis: 'x', zoneName: 'Балкон CT' },
-        { x: 27.5, y: 0, z: -1.0, patrolRange: 3.5, axis: 'z', zoneName: 'Лонг A' },
+        { x: 0, y: 0, z: 36, patrolRange: 9.0, axis: 'x', zoneName: 'Мід' },
+        { x: 52, y: 1.4, z: 31, patrolRange: 6.5, axis: 'x', zoneName: 'Плент A' },
+        { x: -49, y: 1.1, z: 35, patrolRange: 6.0, axis: 'z', zoneName: 'Плент B' },
+        { x: 0, y: 1.0, z: 66, patrolRange: 11.0, axis: 'x', zoneName: 'Балкон CT' },
+        { x: 64, y: 0, z: -4, patrolRange: 6.0, axis: 'z', zoneName: 'Лонг A' },
       ],
       siteZones: {
-        A: { label: 'A', x: 22, y: 1.4, z: 16, radius: 5.5 },
-        B: { label: 'B', x: -22, y: 1.1, z: 16, radius: 5.5 },
+        A: { label: 'A', x: 52, y: 1.4, z: 37, radius: 9.5 },
+        B: { label: 'B', x: -52, y: 1.1, z: 37, radius: 9.5 },
       },
       atmosphere: {
         skyColor: 0xcde0ef,
         fogColor: 0xcde0ef,
-        fogDensity: 0.008,
+        fogDensity: 0.0038,
         sunColor: 0xfff1d4,
         sunIntensity: 2.15,
         hemiSky: 0xaad4f5,
         hemiGround: 0xa88659,
       },
       zoneResolver: (x, z) => {
-        if (z < -17) return 'База T';
-        if (z > 24 && Math.abs(x) < 10) return 'Балкон CT';
-        if (x > 13 && z > 5) return 'Плент A';
-        if (x < -13 && z > 5) return 'Плент B';
-        if (Math.abs(x) <= 13 && z >= -6 && z <= 20) return 'Мід';
-        if (x > 13) return 'Лонг A';
+        if (z < -40) return 'База T';
+        if (z > 54 && Math.abs(x) < 24) return 'Балкон CT';
+        if (x > 30 && z > 12) return 'Плент A';
+        if (x < -30 && z > 12) return 'Плент B';
+        if (Math.abs(x) <= 30 && z >= -14 && z <= 48) return 'Мід';
+        if (x > 30) return 'Лонг A';
         return 'Тунель B';
       },
     };
   }
 
   // =========================================================================
-  // MAP 2: NORDIC REACTOR (Arctic Industrial Complex)
+  // MAP 2: NORDIC REACTOR (5x Arctic Complex · 180 x 180)
   // =========================================================================
   if (mapId === 'reactor') {
     const matFloor = new THREE.MeshStandardMaterial({ map: textures.reactorFloor, roughness: 0.78, metalness: 0.14 });
@@ -401,79 +442,108 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     const matSilo = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.72 });
 
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(340, 340),
+      new THREE.PlaneGeometry(760, 760),
       new THREE.MeshStandardMaterial({ color: 0xdbe5ee, roughness: 0.95 }),
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.05;
     group.add(outerGround);
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), matFloor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), matFloor);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     group.add(floor);
     shootableWorldMeshes.push(floor);
 
     // Perimeter industrial walls
-    addBox(0, 4.0, 39, 80, 8.0, 2, matWall);
-    addBox(0, 4.0, -39, 80, 8.0, 2, matWall);
-    addBox(39, 4.0, 0, 2, 8.0, 80, matWall);
-    addBox(-39, 4.0, 0, 2, 8.0, 80, matWall);
+    addBox(0, 4.5, 89, 180, 9.0, 2.4, matWall);
+    addBox(0, 4.5, -89, 180, 9.0, 2.4, matWall);
+    addBox(89, 4.5, 0, 2.4, 9.0, 180, matWall);
+    addBox(-89, 4.5, 0, 2.4, 9.0, 180, matWall);
 
     // Distant snowy mountains / industrial towers
-    for (const [dx, dz, dw, dh, dd] of [[-70, 50, 40, 26, 30], [72, 48, 45, 30, 32], [-65, -60, 38, 22, 26], [68, -58, 42, 24, 28]]) {
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, dd), new THREE.MeshStandardMaterial({ color: 0xbac8d6, roughness: 0.9 }));
+    for (const [dx, dz, dw, dh, dd] of [
+      [-155, 110, 82, 46, 62],
+      [160, 108, 92, 52, 66],
+      [-145, -130, 78, 40, 56],
+      [152, -126, 86, 44, 60],
+    ]) {
+      const ridge = new THREE.Mesh(
+        new THREE.BoxGeometry(dw, dh, dd),
+        new THREE.MeshStandardMaterial({ color: 0xbac8d6, roughness: 0.9 }),
+      );
       ridge.position.set(dx, dh / 2 - 0.2, dz);
       group.add(ridge);
     }
 
-    // Central Mid Cooling Bridge + Twin Silos
-    addBox(0, 1.0, 0, 12, 2.0, 12, matConcrete, true, true);
-    addRamp(-10.5, -6.0, 0, 5.0, -10.5, -6.0, 0, 2.0, matConcrete);
-    addRamp(6.0, 10.5, 0, 5.0, 10.5, 6.0, 0, 2.0, matConcrete);
-    // Overhead steel gantry beam
-    addBox(0, 6.2, 0, 28, 1.0, 3.0, matTrimDark, false);
+    // Central Mid Cooling Bridge (26 x 26 at y = 2.0) + Twin Ramps
+    addBox(0, 1.0, 0, 26, 2.0, 26, matConcrete, true, true);
+    addRamp(-21, -13, 0, 8.5, -21, -13, 0, 2.0, matConcrete);
+    addRamp(13, 21, 0, 8.5, 21, 13, 0, 2.0, matConcrete);
+    addBox(0, 7.2, 0, 64, 1.2, 4.5, matTrimDark, false);
 
-    // Twin cylindrical reactor cooling silos on Mid flanks
-    for (const [sx, sz] of [[-12, -12], [12, 12]]) {
-      const silo = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 7.5, 20), matSilo);
-      silo.position.set(sx, 3.75, sz);
+    // Bridge tactical cover crates
+    addBox(-9, 2.8, 4, 2.4, 1.6, 2.4, matMetalCrate);
+    addBox(9, 2.8, -4, 2.4, 1.6, 2.4, matWoodCrate);
+    addBox(-5, 2.75, -8, 2.2, 1.5, 2.2, matWoodCrate);
+    addBox(5, 2.75, 8, 2.2, 1.5, 2.2, matMetalCrate);
+
+    // 4 Cylindrical Reactor Cooling Silos on Mid flanks
+    for (const [sx, sz] of [
+      [-28, -28],
+      [28, 28],
+      [-28, 28],
+      [28, -28],
+    ]) {
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.2, 9.5, 22), matSilo);
+      silo.position.set(sx, 4.75, sz);
       silo.castShadow = true;
       silo.receiveShadow = true;
       group.add(silo);
       shootableWorldMeshes.push(silo);
-      colliders.push({ minX: sx - 2.6, maxX: sx + 2.6, minY: 0, maxY: 7.5, minZ: sz - 2.6, maxZ: sz + 2.6 });
+      colliders.push({ minX: sx - 4.0, maxX: sx + 4.0, minY: 0, maxY: 9.5, minZ: sz - 4.0, maxZ: sz + 4.0 });
     }
 
-    // Site A (East Turbine Hall): raised steel deck y = 1.6 + twin shipping containers
-    addBox(25, 0.8, 18, 22, 1.6, 22, matConcrete, true, true);
-    addRamp(9.5, 14.0, 18, 5.6, 9.5, 14.0, 0, 1.6, matConcrete);
-    addBox(24, 2.9, 14, 6.2, 2.6, 2.8, matBlueContainer);
-    addBox(28, 2.9, 22, 2.8, 2.6, 6.0, matMetalCrate);
-    addBox(19, 2.4, 22, 2.2, 1.6, 2.2, matWoodCrate);
-    addBarrel(21.5, 1.6, 15.5, 0xd97706);
-    addSiteDecal(23, 1.62, 18.5, textures.siteADecal);
+    // Site A (East Turbine Hall): raised steel deck 46 x 48 at y = 1.6
+    addBox(57, 0.8, 40, 46, 1.6, 48, matConcrete, true, true);
+    addRamp(24, 34, 40, 8.5, 24, 34, 0, 1.6, matConcrete);
+    addBox(54, 2.9, 32, 8.2, 2.6, 3.2, matBlueContainer);
+    addBox(64, 2.9, 48, 3.2, 2.6, 7.6, matMetalCrate);
+    addBox(42, 2.4, 50, 2.6, 1.6, 2.6, matWoodCrate);
+    addBox(44, 2.4, 28, 2.6, 1.6, 2.6, matMetalCrate);
+    addBox(68, 2.4, 26, 2.8, 1.6, 2.4, matWoodCrate);
+    addBarrel(48, 1.6, 36, 0xd97706);
+    addBarrel(60, 1.6, 54, 0xd97706);
+    addSiteDecal(52, 1.62, 42, textures.siteADecal);
 
-    // Site B (West Cargo Dock): elevated y = 1.0 + staggered containers
-    addBox(-25, 0.5, 16, 22, 1.0, 24, matConcrete, true, true);
-    addRamp(-14.0, -10.0, 16, 5.5, -10.0, -14.0, 0, 1.0, matConcrete);
-    addBox(-23, 2.3, 12, 2.8, 2.6, 6.4, matBlueContainer);
-    addBox(-29, 2.3, 20, 6.0, 2.6, 2.8, matMetalCrate);
-    addBox(-20, 1.8, 21, 2.2, 1.6, 2.2, matWoodCrate);
-    addBarrel(-25.5, 1.0, 17, 0x0284c7);
-    addSiteDecal(-24, 1.02, 17, textures.siteBDecal);
+    // Site B (West Cargo Dock): elevated 46 x 50 at y = 1.0
+    addBox(-57, 0.5, 39, 46, 1.0, 50, matConcrete, true, true);
+    addRamp(-34, -24, 38, 8.5, -24, -34, 0, 1.0, matConcrete);
+    addBox(-53, 2.3, 28, 3.2, 2.6, 8.2, matBlueContainer);
+    addBox(-66, 2.3, 46, 7.8, 2.6, 3.2, matMetalCrate);
+    addBox(-44, 1.8, 48, 2.6, 1.6, 2.6, matWoodCrate);
+    addBox(-64, 1.8, 26, 2.6, 1.6, 2.4, matWoodCrate);
+    addBarrel(-58, 1.0, 39, 0x0284c7);
+    addBarrel(-45, 1.0, 22, 0x0284c7);
+    addSiteDecal(-54, 1.02, 39, textures.siteBDecal);
 
     // Lane dividers & T-spawn cover
-    addBox(0, 1.3, -18, 10, 2.6, 2.2, matWall);
-    addBox(-14, 2.2, -2, 2.2, 4.4, 12, matWall);
-    addBox(14, 2.2, -2, 2.2, 4.4, 12, matWall);
-    addBox(-4.5, 2.8, 1.5, 2.0, 1.6, 2.0, matMetalCrate);
-    addBox(4.5, 2.8, -1.5, 2.0, 1.6, 2.0, matWoodCrate);
+    addBox(0, 1.4, -44, 22, 2.8, 2.6, matWall);
+    addBox(-34, 2.4, -4, 2.6, 4.8, 26, matWall);
+    addBox(34, 2.4, -4, 2.6, 4.8, 26, matWall);
+    addBox(-16, 0.9, -28, 2.6, 1.8, 2.4, matBlueContainer);
+    addBox(16, 0.9, -28, 2.6, 1.8, 2.4, matMetalCrate);
+    addBox(58, 1.2, -46, 8.0, 2.4, 3.0, matBlueContainer);
+    addBox(-58, 1.2, -46, 8.0, 2.4, 3.0, matMetalCrate);
+    addBarrel(48, 0, -24, 0xd97706);
+    addBarrel(-48, 0, -24, 0x0284c7);
 
-    // CT Overlook
-    addBox(0, 0.6, 30, 18, 1.2, 8, matConcrete, true, true);
-    addBox(-3, 2.0, 27, 2.4, 1.6, 2.0, matBlueContainer);
-    addBox(4, 2.0, 27, 2.2, 1.6, 2.0, matMetalCrate);
+    // CT Overlook with side ramps
+    addBox(0, 0.6, 68, 40, 1.2, 16, matConcrete, true, true);
+    addRamp(-27, -20, 68, 7.0, -27, -20, 0, 1.2, matConcrete);
+    addRamp(20, 27, 68, 7.0, 27, 20, 0, 1.2, matConcrete);
+    addBox(-9, 2.0, 62, 2.8, 1.6, 2.2, matBlueContainer);
+    addBox(9, 2.0, 62, 2.6, 1.6, 2.2, matMetalCrate);
 
     return {
       id: mapId,
@@ -482,102 +552,121 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       ramps,
       shootableWorldMeshes,
       barrels,
-      playerSpawn: new THREE.Vector3(0, 0, -28),
+      playerSpawn: new THREE.Vector3(0, 0, -68),
       botSpawns: [
-        { x: 0, y: 2.0, z: 0, patrolRange: 3.5, axis: 'x', zoneName: 'Місток Мід' },
-        { x: 22.5, y: 1.6, z: 19.2, patrolRange: 2.8, axis: 'x', zoneName: 'Турбінний A' },
-        { x: -19.5, y: 1.0, z: 17.5, patrolRange: 2.6, axis: 'x', zoneName: 'Док B' },
-        { x: 0, y: 1.2, z: 30.5, patrolRange: 5.0, axis: 'x', zoneName: 'База CT' },
-        { x: 26, y: 0, z: -12, patrolRange: 4.5, axis: 'z', zoneName: 'Східний цех' },
+        { x: 0, y: 2.0, z: 0, patrolRange: 6.5, axis: 'x', zoneName: 'Місток Мід' },
+        { x: 52, y: 1.6, z: 42, patrolRange: 6.5, axis: 'x', zoneName: 'Турбінний A' },
+        { x: -45, y: 1.0, z: 39, patrolRange: 5.5, axis: 'x', zoneName: 'Док B' },
+        { x: 0, y: 1.2, z: 68, patrolRange: 12.0, axis: 'x', zoneName: 'База CT' },
+        { x: 58, y: 0, z: -26, patrolRange: 10.0, axis: 'z', zoneName: 'Східний цех' },
       ],
       siteZones: {
-        A: { label: 'A', x: 23, y: 1.6, z: 18.5, radius: 5.8 },
-        B: { label: 'B', x: -24, y: 1.0, z: 17, radius: 5.8 },
+        A: { label: 'A', x: 52, y: 1.6, z: 42, radius: 10.0 },
+        B: { label: 'B', x: -54, y: 1.0, z: 39, radius: 10.0 },
       },
       atmosphere: {
         skyColor: 0xb7cad9,
         fogColor: 0xb7cad9,
-        fogDensity: 0.0095,
+        fogDensity: 0.0044,
         sunColor: 0xeaf4ff,
         sunIntensity: 1.85,
         hemiSky: 0xc2d8eb,
         hemiGround: 0x5c6773,
       },
       zoneResolver: (x, z) => {
-        if (z < -19) return 'База T';
-        if (z > 25 && Math.abs(x) < 12) return 'База CT';
-        if (x > 13 && z > 6) return 'Турбінний A';
-        if (x < -13 && z > 5) return 'Док B';
-        if (Math.abs(x) <= 10 && Math.abs(z) <= 8) return 'Місток Мід';
+        if (z < -44) return 'База T';
+        if (z > 56 && Math.abs(x) < 26) return 'База CT';
+        if (x > 30 && z > 12) return 'Турбінний A';
+        if (x < -30 && z > 12) return 'Док B';
+        if (Math.abs(x) <= 18 && Math.abs(z) <= 18) return 'Місток Мід';
         return x > 0 ? 'Східний цех' : 'Західний коридор';
       },
     };
   }
 
   // =========================================================================
-  // MAP 3: CRIMSON BAZAAR (Golden Dusk Old Town)
+  // MAP 3: CRIMSON BAZAAR (5x Dusk Old Town · 172 x 172)
   // =========================================================================
   const matFloor = new THREE.MeshStandardMaterial({ map: textures.bazaarFloor, roughness: 0.88, metalness: 0.04 });
   const matWall = new THREE.MeshStandardMaterial({ map: textures.bazaarWall, roughness: 0.86, metalness: 0.04 });
   const matTerracotta = new THREE.MeshStandardMaterial({ map: textures.terracotta, roughness: 0.85, metalness: 0.04 });
 
   const outerGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 340),
+    new THREE.PlaneGeometry(760, 760),
     new THREE.MeshStandardMaterial({ color: 0x9b6b53, roughness: 0.96 }),
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.05;
   group.add(outerGround);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(76, 76), matFloor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(172, 172), matFloor);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   group.add(floor);
   shootableWorldMeshes.push(floor);
 
-  addBox(0, 3.8, 37, 76, 7.6, 2, matWall);
-  addBox(0, 3.8, -37, 76, 7.6, 2, matWall);
-  addBox(37, 3.8, 0, 2, 7.6, 76, matWall);
-  addBox(-37, 3.8, 0, 2, 7.6, 76, matWall);
+  addBox(0, 4.0, 85, 172, 8.0, 2.4, matWall);
+  addBox(0, 4.0, -85, 172, 8.0, 2.4, matWall);
+  addBox(85, 4.0, 0, 2.4, 8.0, 172, matWall);
+  addBox(-85, 4.0, 0, 2.4, 8.0, 172, matWall);
 
   // Market Square Mid Kiosk / Fountain Cover
-  addBox(0, 0.9, 2, 5.2, 1.8, 5.2, matTerracotta);
-  addBox(0, 3.2, 2, 5.8, 0.4, 5.8, matWoodCrate, false);
-  for (const [px, pz] of [[-2.2, -0.2], [2.2, -0.2], [-2.2, 4.2], [2.2, 4.2]]) {
-    addBox(px, 2.3, pz, 0.45, 2.0, 0.45, matTrimDark, false);
+  addBox(0, 0.95, 4, 10, 1.9, 10, matTerracotta);
+  addBox(0, 3.6, 4, 11.4, 0.45, 11.4, matWoodCrate, false);
+  for (const [px, pz] of [
+    [-4.4, -0.4],
+    [4.4, -0.4],
+    [-4.4, 8.4],
+    [4.4, 8.4],
+  ]) {
+    addBox(px, 2.6, pz, 0.65, 2.4, 0.65, matTrimDark, false);
   }
 
-  // Narrow Bazaar Alley Walls
-  addBox(-11, 2.8, -8, 2.4, 5.6, 14, matWall);
-  addBox(11, 2.8, -8, 2.4, 5.6, 14, matWall);
-  addBox(-11, 2.8, 12, 2.4, 5.6, 12, matTerracotta);
-  addBox(11, 2.8, 12, 2.4, 5.6, 12, matTerracotta);
-  addBox(-5, 1.0, -16, 2.2, 2.0, 2.2, matWoodCrate);
-  addBox(5, 1.0, -16, 2.2, 2.0, 2.2, matMetalCrate);
+  // Bazaar Alley Walls & Market Stalls
+  addBox(-25, 2.8, -18, 2.8, 5.6, 30, matWall);
+  addBox(25, 2.8, -18, 2.8, 5.6, 30, matWall);
+  addBox(-25, 2.8, 28, 2.8, 5.6, 26, matTerracotta);
+  addBox(25, 2.8, 28, 2.8, 5.6, 26, matTerracotta);
+  addBox(-11, 1.0, -36, 2.6, 2.0, 2.6, matWoodCrate);
+  addBox(11, 1.0, -36, 2.6, 2.0, 2.6, matMetalCrate);
+  addBox(0, 0.9, -20, 2.8, 1.8, 2.4, matWoodCrate);
+  addBox(-12, 0.9, 18, 2.4, 1.8, 2.4, matTerracotta);
+  addBox(12, 0.9, 18, 2.4, 1.8, 2.4, matWoodCrate);
+  addBox(52, 1.0, -24, 3.2, 2.0, 6.0, matTerracotta);
+  addBox(-52, 1.0, -24, 3.2, 2.0, 6.0, matTerracotta);
+  addBarrel(42, 0, -18, 0x991b1b);
+  addBarrel(-42, 0, -18, 0xb45309);
 
-  // Site A: Elevated Rooftop Terrace (y = 1.5)
-  addBox(24, 0.75, 17, 20, 1.5, 20, matConcrete, true, true);
-  addRamp(11.5, 14.5, 17, 5.2, 11.5, 14.5, 0, 1.5, matTerracotta);
-  addBox(22, 2.3, 14, 2.4, 1.6, 2.4, matWoodCrate);
-  addBox(27, 2.3, 19, 2.6, 1.6, 2.2, matTerracotta);
-  addBox(27, 3.8, 19, 1.8, 1.4, 1.8, matWoodCrate);
-  addBarrel(19.5, 1.5, 22, 0x991b1b);
-  addSiteDecal(23, 1.52, 17, textures.siteADecal);
+  // Site A: Elevated Rooftop Terrace (44 x 44 at y = 1.5)
+  addBox(56, 0.75, 40, 44, 1.5, 44, matConcrete, true, true);
+  addRamp(26, 34, 40, 8.0, 26, 34, 0, 1.5, matTerracotta);
+  addBox(50, 2.3, 32, 2.6, 1.6, 2.6, matWoodCrate);
+  addBox(62, 2.3, 44, 2.8, 1.6, 2.4, matTerracotta);
+  addBox(62, 3.8, 44, 1.9, 1.4, 1.9, matWoodCrate);
+  addBox(44, 2.2, 48, 2.4, 1.4, 2.4, matMetalCrate);
+  addBox(66, 2.25, 28, 2.6, 1.5, 2.4, matWoodCrate);
+  addBarrel(44, 1.5, 54, 0x991b1b);
+  addBarrel(58, 1.5, 26, 0x991b1b);
+  addSiteDecal(52, 1.52, 40, textures.siteADecal);
 
-  // Site B: Vault Courtyard (y = 0.8)
-  addBox(-24, 0.4, 17, 20, 0.8, 20, matConcrete, true, true);
-  addRamp(-14.5, -11.5, 17, 5.2, -11.5, -14.5, 0, 0.8, matTerracotta);
-  addBox(-22, 1.6, 15, 2.4, 1.6, 2.4, matMetalCrate);
-  addBox(-26, 1.7, 20, 2.6, 1.8, 2.2, matWoodCrate);
-  addBox(-19, 1.5, 23, 2.0, 1.4, 2.0, matTerracotta);
-  addBarrel(-28, 0.8, 13, 0xb45309);
-  addSiteDecal(-23, 0.82, 17, textures.siteBDecal);
+  // Site B: Vault Courtyard (44 x 44 at y = 0.8)
+  addBox(-56, 0.4, 40, 44, 0.8, 44, matConcrete, true, true);
+  addRamp(-34, -26, 40, 8.0, -26, -34, 0, 0.8, matTerracotta);
+  addBox(-50, 1.6, 34, 2.6, 1.6, 2.6, matMetalCrate);
+  addBox(-62, 1.7, 46, 2.8, 1.8, 2.4, matWoodCrate);
+  addBox(-44, 1.5, 52, 2.4, 1.4, 2.4, matTerracotta);
+  addBox(-66, 1.6, 28, 2.6, 1.6, 2.2, matWoodCrate);
+  addBarrel(-64, 0.8, 32, 0xb45309);
+  addBarrel(-46, 0.8, 24, 0xb45309);
+  addSiteDecal(-52, 0.82, 40, textures.siteBDecal);
 
   // North CT Courtyard & Archway
-  addBox(0, 3.4, 28, 16, 6.8, 2.2, matWall);
-  addBox(0, 0.9, 22, 3.2, 1.8, 2.0, matWoodCrate);
-  addBarrel(-6.5, 0, 18, 0x991b1b);
-  addBarrel(6.5, 0, 18, 0x991b1b);
+  addBox(0, 3.4, 66, 36, 6.8, 2.6, matWall);
+  addBox(0, 0.9, 50, 4.0, 1.8, 2.4, matWoodCrate);
+  addBox(-12, 0.9, 44, 2.6, 1.8, 2.2, matTerracotta);
+  addBox(12, 0.9, 44, 2.6, 1.8, 2.2, matWoodCrate);
+  addBarrel(-16, 0, 42, 0x991b1b);
+  addBarrel(16, 0, 42, 0x991b1b);
 
   return {
     id: mapId,
@@ -586,33 +675,33 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     ramps,
     shootableWorldMeshes,
     barrels,
-    playerSpawn: new THREE.Vector3(0, 0, -26),
+    playerSpawn: new THREE.Vector3(0, 0, -64),
     botSpawns: [
-      { x: 0, y: 0, z: 12.5, patrolRange: 4.5, axis: 'x', zoneName: 'Площа Мід' },
-      { x: 24.4, y: 1.5, z: 17.5, patrolRange: 2.8, axis: 'z', zoneName: 'Тераса A' },
-      { x: -23, y: 0.8, z: 17.6, patrolRange: 3.4, axis: 'x', zoneName: 'Дворик B' },
-      { x: 0, y: 0, z: 18.5, patrolRange: 4.5, axis: 'x', zoneName: 'Ворота CT' },
-      { x: 24, y: 0, z: -8, patrolRange: 4.0, axis: 'z', zoneName: 'Східний провулок' },
+      { x: 0, y: 0, z: 28, patrolRange: 9.5, axis: 'x', zoneName: 'Площа Мід' },
+      { x: 56, y: 1.5, z: 40, patrolRange: 6.5, axis: 'z', zoneName: 'Тераса A' },
+      { x: -52, y: 0.8, z: 40, patrolRange: 7.0, axis: 'x', zoneName: 'Дворик B' },
+      { x: 0, y: 0, z: 42, patrolRange: 9.5, axis: 'x', zoneName: 'Ворота CT' },
+      { x: 56, y: 0, z: -18, patrolRange: 9.0, axis: 'z', zoneName: 'Східний провулок' },
     ],
     siteZones: {
-      A: { label: 'A', x: 23, y: 1.5, z: 17, radius: 5.6 },
-      B: { label: 'B', x: -23, y: 0.8, z: 17, radius: 5.6 },
+      A: { label: 'A', x: 52, y: 1.5, z: 40, radius: 9.5 },
+      B: { label: 'B', x: -52, y: 0.8, z: 40, radius: 9.5 },
     },
     atmosphere: {
       skyColor: 0xe6b595,
       fogColor: 0xe0aa87,
-      fogDensity: 0.0085,
+      fogDensity: 0.0040,
       sunColor: 0xffcf99,
       sunIntensity: 2.05,
       hemiSky: 0xf3b48c,
       hemiGround: 0x6b3e30,
     },
     zoneResolver: (x, z) => {
-      if (z < -18) return 'Старт T';
-      if (z > 21 && Math.abs(x) < 11) return 'Ворота CT';
-      if (x > 12 && z > 6) return 'Тераса A';
-      if (x < -12 && z > 6) return 'Дворик B';
-      if (Math.abs(x) <= 10 && z >= -2 && z <= 15) return 'Площа Мід';
+      if (z < -42) return 'Старт T';
+      if (z > 48 && Math.abs(x) < 24) return 'Ворота CT';
+      if (x > 28 && z > 14) return 'Тераса A';
+      if (x < -28 && z > 14) return 'Дворик B';
+      if (Math.abs(x) <= 24 && z >= -6 && z <= 34) return 'Площа Мід';
       return x > 0 ? 'Східний провулок' : 'Західний провулок';
     },
   };

@@ -33,7 +33,7 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     magSize: 5,
     reserveStart: 25,
     moveSpeed: 6.4,
-    range: 180,
+    range: 260,
     canScope: true,
   },
   2: {
@@ -48,7 +48,7 @@ export const WEAPON_CONFIGS: Record<WeaponSlot, WeaponConfig> = {
     magSize: 12,
     reserveStart: 48,
     moveSpeed: 7.7,
-    range: 110,
+    range: 180,
     canScope: false,
   },
   3: {

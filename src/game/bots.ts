@@ -462,7 +462,7 @@ export function updateBotsCombat(
       _botEye.set(bot.group.position.x, bot.group.position.y + 1.55, bot.group.position.z);
       _toPlayer.set(playerPos.x, playerPos.y + 1.35, playerPos.z).sub(_botEye);
       const dist = _toPlayer.length();
-      if (dist < 48 && dist > 1.5) {
+      if (dist < 95 && dist > 1.5) {
         _toPlayer.normalize();
 
         // Check smoke occlusion
@@ -488,7 +488,7 @@ export function updateBotsCombat(
             bot.shootCooldown = 0.85 + Math.random() * 0.9;
             bot.muzzleFlash.visible = true;
             bot.muzzleTimer = 0.06;
-            const accuracy = dist < 14 ? 0.52 : dist < 28 ? 0.34 : 0.18;
+            const accuracy = dist < 20 ? 0.50 : dist < 48 ? 0.32 : 0.16;
             const hitPlayer = Math.random() < accuracy;
             const targetPt = new THREE.Vector3(playerPos.x, playerPos.y + 1.35, playerPos.z);
             onBotShoot(bot, _botEye.clone(), targetPt, hitPlayer);

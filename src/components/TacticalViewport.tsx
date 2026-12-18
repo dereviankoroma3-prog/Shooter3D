@@ -326,7 +326,7 @@ export function TacticalViewport({
       76,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.08,
-      260,
+      450,
     );
     scene.add(camera);
 
@@ -334,13 +334,13 @@ export function TacticalViewport({
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff1d4, 2.15);
-    sunLight.position.set(28, 44, -22);
+    sunLight.position.set(55, 95, -45);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 5;
-    sunLight.shadow.camera.far = 115;
-    const d = 44;
+    sunLight.shadow.camera.far = 260;
+    const d = 96;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
@@ -435,7 +435,7 @@ export function TacticalViewport({
     let netSyncAccum = 0;
 
     // Player & CS2 Match State
-    const playerPos = new THREE.Vector3(0, 0, -26);
+    const playerPos = new THREE.Vector3(0, 0, -64);
     const playerVel = new THREE.Vector3(0, 0, 0);
     const STAND_EYE = 1.68;
     const CROUCH_EYE = 1.12;

@@ -119,18 +119,18 @@ function sanitizeSlot(raw: unknown): WeaponSlot {
 }
 
 function getTeamSpawn(mapId: MapId, team: TeamId, index: number): { x: number; y: number; z: number; yaw: number } {
-  const offset = ((index % 5) - 2) * 2.4;
+  const offset = ((index % 5) - 2) * 3.2;
   if (team === 'T') {
-    const z = mapId === 'reactor' ? -28 : -26;
+    const z = mapId === 'reactor' ? -68 : -64;
     return { x: offset, y: 0, z, yaw: Math.PI };
   }
   if (mapId === 'sandstone') {
-    return { x: offset, y: 1.0, z: 29, yaw: 0 };
+    return { x: offset, y: 1.0, z: 66, yaw: 0 };
   }
   if (mapId === 'reactor') {
-    return { x: offset, y: 1.2, z: 30, yaw: 0 };
+    return { x: offset, y: 1.2, z: 68, yaw: 0 };
   }
-  return { x: offset, y: 0, z: 22, yaw: 0 };
+  return { x: offset, y: 0, z: 48, yaw: 0 };
 }
 
 function toRoomSnapshot(room: ServerRoom): RoomSnapshot {
@@ -436,9 +436,9 @@ async function startServer() {
       if (msg.type === 'player:move') {
         if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Number.isFinite(msg.z)) return;
         if (!Number.isFinite(msg.yaw) || !Number.isFinite(msg.pitch)) return;
-        player.x = Math.max(-45, Math.min(45, msg.x));
+        player.x = Math.max(-95, Math.min(95, msg.x));
         player.y = Math.max(-2, Math.min(12, msg.y));
-        player.z = Math.max(-45, Math.min(45, msg.z));
+        player.z = Math.max(-95, Math.min(95, msg.z));
         player.yaw = msg.yaw;
         player.pitch = msg.pitch;
         player.crouching = Boolean(msg.crouching);
