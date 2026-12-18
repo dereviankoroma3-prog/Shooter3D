@@ -818,6 +818,18 @@ export default function App() {
                     </span>
                   </>
                 )}
+                {godModeUnlocked && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono font-semibold ${
+                        hud.godMode ? 'text-emerald-400' : 'text-stone-400'
+                      }`}
+                    >
+                      HP [Enter]: {hud.godMode ? '∞' : 'ВИМК'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -1000,14 +1012,14 @@ export default function App() {
                 <div className="text-[11px] text-stone-400">HP</div>
                 <div
                   className={`font-display text-2xl font-bold leading-none mt-1 ${
-                    godModeUnlocked || hud.godMode
+                    hud.godMode
                       ? 'text-emerald-400'
                       : hud.hp <= 30
                         ? 'text-red-400'
                         : 'text-stone-100'
                   }`}
                 >
-                  {godModeUnlocked || hud.godMode ? '∞' : hud.hp}
+                  {hud.godMode ? '∞' : hud.hp}
                 </div>
               </div>
               <div className="h-7 w-px bg-white/10" />
@@ -1333,6 +1345,11 @@ export default function App() {
                     <div className="col-span-2 sm:col-span-3 text-sky-300">
                       <span className="font-mono font-semibold text-sky-300">Num</span> — увімк./вимк. Fly ·{' '}
                       <span className="font-mono">Space / C</span> — вгору / вниз
+                    </div>
+                  )}
+                  {godModeUnlocked && (
+                    <div className="col-span-2 sm:col-span-3 text-emerald-300">
+                      <span className="font-mono font-semibold text-emerald-300">Enter</span> — увімк./вимк. безкінечне HP
                     </div>
                   )}
                 </div>

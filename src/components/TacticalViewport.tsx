@@ -467,6 +467,7 @@ export function TacticalViewport({
     let grounded = true;
     let isCrouching = false;
     let flyActive = false;
+    let godModeActive = godModeUnlockedRef.current;
 
     let pointerLockGraceFrames = 0;
     let pointerLockTimestamp = 0;
@@ -754,7 +755,7 @@ export function TacticalViewport({
         if (pid && p.id === pid) {
           const teamChanged = localTeam !== p.team;
           localTeam = p.team;
-          hp = godModeUnlockedRef.current ? 100 : p.hp;
+          hp = godModeUnlockedRef.current && godModeActive ? 100 : p.hp;
           armor = p.armor;
           kills = p.kills;
           headshots = p.headshots;
@@ -790,7 +791,8 @@ export function TacticalViewport({
     };
 
     godModeSyncFnRef.current = (enabled) => {
-      if (enabled && hp < 100) {
+      godModeActive = enabled;
+      if (enabled && hp > 0 && hp < 100) {
         hp = 100;
       }
       pushHud();
@@ -898,7 +900,7 @@ export function TacticalViewport({
         }
       } else if (msg.type === 'player:damaged') {
         if (msg.targetId === localPlayerIdRef.current) {
-          if (godModeUnlockedRef.current) {
+          if (godModeUnlockedRef.current && godModeActive) {
             hp = 100;
             pushHud();
             return;
@@ -917,7 +919,7 @@ export function TacticalViewport({
           }
         }
       } else if (msg.type === 'player:killed') {
-        if (msg.targetId === localPlayerIdRef.current && godModeUnlockedRef.current) {
+        if (msg.targetId === localPlayerIdRef.current && godModeUnlockedRef.current && godModeActive) {
           hp = 100;
           pushHud();
           return;
@@ -1009,12 +1011,12 @@ export function TacticalViewport({
         reloading: isReloading,
         crouching: isCrouching,
         flyActive: Boolean(flyUnlockedRef.current && flyActive),
-        godMode: Boolean(godModeUnlockedRef.current),
+        godMode: Boolean(godModeUnlockedRef.current && godModeActive),
         ammo: {
           1: { ...ammoState[1] },
           2: { ...ammoState[2] },
         },
-        hp: godModeUnlockedRef.current ? 100 : hp,
+        hp: godModeUnlockedRef.current && godModeActive ? 100 : hp,
         armor,
         money,
         heCount,
@@ -1389,7 +1391,7 @@ export function TacticalViewport({
       }
 
       const selfDist = playerPos.distanceTo(barrel.position);
-      if (selfDist < 4.8 && hp > 0 && !roundBanner && !godModeUnlockedRef.current) {
+      if (selfDist < 4.8 && hp > 0 && !roundBanner && !(godModeUnlockedRef.current && godModeActive)) {
         const rawSelf = Math.round(46 * (1 - selfDist / 4.8));
         if (rawSelf > 4) {
           if (currentMode === 'training') {
@@ -1709,6 +1711,17 @@ export function TacticalViewport({
           playerVel.y = 0;
           if (flyActive) {
             grounded = false;
+          }
+          pushHud();
+        }
+        return;
+      }
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') && godModeUnlockedRef.current) {
+        e.preventDefault();
+        if (!e.repeat) {
+          godModeActive = !godModeActive;
+          if (godModeActive && hp > 0) {
+            hp = 100;
           }
           pushHud();
         }
@@ -2948,7 +2961,7 @@ export function TacticalViewport({
               ? target
               : target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.5));
             spawnTracer(origin, endPt, 0xff7b54, 0.09);
-            if (hitPlayer && hp > 0 && !roundBanner && !godModeUnlockedRef.current) {
+            if (hitPlayer && hp > 0 && !roundBanner && !(godModeUnlockedRef.current && godModeActive)) {
               const rawDmg = 14 + Math.floor(Math.random() * 8);
               const absorbed = armor > 0 ? Math.round(rawDmg * 0.45) : 0;
               armor = Math.max(0, armor - absorbed);
@@ -2977,7 +2990,7 @@ export function TacticalViewport({
             pitch,
             isCrouching,
             currentSlot,
-            godModeUnlockedRef.current,
+            Boolean(godModeUnlockedRef.current && godModeActive),
           );
         }
       }

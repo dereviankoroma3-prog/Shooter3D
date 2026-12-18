@@ -141,8 +141,13 @@ export function PromoModal({
                   Розблоковано
                 </span>
               </div>
-              <div className="text-xs text-stone-300">
-                Постріли ботів, вибухи бочок та ворожі влучання не зменшують ваше здоров’я.
+              <div className="text-xs text-stone-300 space-y-1">
+                <div>
+                  <span className="font-mono font-bold text-amber-300">[Enter]</span> — увімкнути або вимкнути безкінечне HP у бою
+                </div>
+                <div>
+                  Поки режим увімкнений, постріли ботів, вибухи бочок та ворожі влучання не зменшують ваше здоров’я.
+                </div>
               </div>
             </div>
           )}
