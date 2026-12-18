@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BotSpawnConfig } from './map';
+import { BotSpawnConfig, BoxCollider, RampCollider } from './map';
 
 export interface TacticalBot {
   id: number;
@@ -15,6 +15,9 @@ export interface TacticalBot {
   speed: number;
   spawn: BotSpawnConfig;
   phase: number;
+  vy: number;
+  strafeDir: number;
+  stuckTimer: number;
   flashTimer: number;
   flinchAmount: number;
   blindTimer: number;
@@ -157,6 +160,9 @@ export function createBots(scene: THREE.Scene, spawns: BotSpawnConfig[]): {
       speed: 2.3 + (index % 3) * 0.5,
       spawn,
       phase: index * 1.1,
+      vy: 0,
+      strafeDir: index % 2 === 0 ? 1 : -1,
+      stuckTimer: 0,
       flashTimer: 0,
       flinchAmount: 0,
       blindTimer: 0,
@@ -179,6 +185,8 @@ export function resetBotsForRound(bots: TacticalBot[]) {
     bot.alive = true;
     bot.dying = false;
     bot.hp = bot.maxHp;
+    bot.vy = 0;
+    bot.stuckTimer = 0;
     bot.blindTimer = 0;
     bot.flashTimer = 0;
     bot.flinchAmount = 0;
@@ -206,6 +214,67 @@ const _toPlayer = new THREE.Vector3();
 const _botEye = new THREE.Vector3();
 const _botRay = new THREE.Raycaster();
 
+const BOT_RADIUS = 0.44;
+const BOT_HEIGHT = 1.85;
+const BOT_GRAVITY = 22.0;
+
+function getBotSupportHeight(
+  x: number,
+  z: number,
+  currentY: number,
+  colliders: BoxCollider[],
+  ramps: RampCollider[],
+): number {
+  let highest = 0;
+  for (const r of ramps) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+      const t = THREE.MathUtils.clamp((x - r.startX) / (r.endX - r.startX), 0, 1);
+      const rampY = THREE.MathUtils.lerp(r.startY, r.endY, t);
+      if (rampY <= currentY + 0.18 && rampY > highest) highest = rampY;
+    }
+  }
+  for (const b of colliders) {
+    if (!b.walkable) continue;
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+      if (b.maxY <= currentY + 0.16 && b.maxY > highest) highest = b.maxY;
+    }
+  }
+  return highest;
+}
+
+function resolveBotHorizontal(pos: THREE.Vector3, colliders: BoxCollider[]) {
+  const headY = pos.y + BOT_HEIGHT;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const b of colliders) {
+      const footY = pos.y + (b.walkable ? 0.34 : 0.05);
+      if (headY <= b.minY || footY >= b.maxY) continue;
+      const closestX = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
+      const closestZ = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
+      const dx = pos.x - closestX;
+      const dz = pos.z - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < BOT_RADIUS * BOT_RADIUS) {
+        if (distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const push = BOT_RADIUS - dist;
+          pos.x += (dx / dist) * push;
+          pos.z += (dz / dist) * push;
+        } else {
+          const penLeft = Math.abs(pos.x - b.minX);
+          const penRight = Math.abs(b.maxX - pos.x);
+          const penFront = Math.abs(pos.z - b.minZ);
+          const penBack = Math.abs(b.maxZ - pos.z);
+          const minPen = Math.min(penLeft, penRight, penFront, penBack);
+          if (minPen === penLeft) pos.x = b.minX - BOT_RADIUS;
+          else if (minPen === penRight) pos.x = b.maxX + BOT_RADIUS;
+          else if (minPen === penFront) pos.z = b.minZ - BOT_RADIUS;
+          else pos.z = b.maxZ + BOT_RADIUS;
+        }
+      }
+    }
+  }
+}
+
 export function updateBotsCombat(
   bots: TacticalBot[],
   dt: number,
@@ -213,18 +282,35 @@ export function updateBotsCombat(
   playerAlive: boolean,
   plantedTarget: THREE.Vector3 | null,
   worldMeshes: THREE.Object3D[],
+  colliders: BoxCollider[],
+  ramps: RampCollider[],
   smokeClouds: SmokeCloud[],
   onBotShoot: (bot: TacticalBot, origin: THREE.Vector3, target: THREE.Vector3, hitPlayer: boolean) => void,
 ) {
-  for (const bot of bots) {
+  for (let i = 0; i < bots.length; i++) {
+    const bot = bots[i];
     if (bot.dying) {
       bot.deathTimer += dt;
       const t = Math.min(1, bot.deathTimer / 0.38);
       const easeOut = 1 - Math.pow(1 - t, 3);
       bot.bodyPivot.rotation.x = -easeOut * (Math.PI / 2 - 0.08);
       bot.bodyPivot.rotation.z = easeOut * 0.25 * bot.deathFallDir;
-      bot.bodyPivot.position.y = -easeOut * 0.16;
+      bot.bodyPivot.position.y = easeOut * 0.14;
       bot.muzzleFlash.visible = false;
+
+      bot.vy -= BOT_GRAVITY * dt;
+      bot.group.position.y += bot.vy * dt;
+      const deathSupportY = getBotSupportHeight(
+        bot.group.position.x,
+        bot.group.position.z,
+        bot.group.position.y,
+        colliders,
+        ramps,
+      );
+      if (bot.group.position.y <= deathSupportY) {
+        bot.group.position.y = deathSupportY;
+        bot.vy = 0;
+      }
 
       if (bot.deathTimer >= 1.2) {
         bot.dying = false;
@@ -257,24 +343,95 @@ export function updateBotsCombat(
 
     if (bot.blindTimer <= 0) {
       if (plantedTarget) {
-        // Rush toward planted C4 site!
+        // Rush toward planted C4 site with wall/crate collision & obstacle detouring
         _toPlayer.subVectors(plantedTarget, bot.group.position);
         _toPlayer.y = 0;
         const dist = _toPlayer.length();
         if (dist > 3.2) {
-          _toPlayer.normalize();
-          bot.group.position.x += _toPlayer.x * bot.speed * 0.95 * dt;
-          bot.group.position.z += _toPlayer.z * bot.speed * 0.95 * dt;
+          _toPlayer.divideScalar(dist);
+          const stepDist = bot.speed * 0.95 * dt;
+          bot.group.position.x += _toPlayer.x * stepDist;
+          resolveBotHorizontal(bot.group.position, colliders);
+          bot.group.position.z += _toPlayer.z * stepDist;
+          resolveBotHorizontal(bot.group.position, colliders);
+
+          const moved = Math.hypot(bot.group.position.x - prevX, bot.group.position.z - prevZ);
+          if (moved < stepDist * 0.45) {
+            bot.stuckTimer += dt;
+            if (bot.stuckTimer > 0.95) {
+              bot.strafeDir *= -1;
+              bot.stuckTimer = 0;
+            }
+            const tanX = -_toPlayer.z * bot.strafeDir;
+            const tanZ = _toPlayer.x * bot.strafeDir;
+            bot.group.position.x += tanX * stepDist * 0.95;
+            resolveBotHorizontal(bot.group.position, colliders);
+            bot.group.position.z += tanZ * stepDist * 0.95;
+            resolveBotHorizontal(bot.group.position, colliders);
+          } else {
+            bot.stuckTimer = Math.max(0, bot.stuckTimer - dt * 0.5);
+          }
         }
       } else {
         bot.phase += dt * bot.speed * 0.65;
         const offset = Math.sin(bot.phase) * bot.spawn.patrolRange;
+        const maxStep = bot.speed * 1.4 * dt;
         if (bot.spawn.axis === 'x') {
-          bot.group.position.x = bot.spawn.x + offset;
+          const targetX = bot.spawn.x + offset;
+          const dx = THREE.MathUtils.clamp(targetX - bot.group.position.x, -maxStep, maxStep);
+          bot.group.position.x += dx;
+          resolveBotHorizontal(bot.group.position, colliders);
+          const dz = THREE.MathUtils.clamp(bot.spawn.z - bot.group.position.z, -maxStep * 0.6, maxStep * 0.6);
+          bot.group.position.z += dz;
+          resolveBotHorizontal(bot.group.position, colliders);
         } else {
-          bot.group.position.z = bot.spawn.z + offset;
+          const targetZ = bot.spawn.z + offset;
+          const dz = THREE.MathUtils.clamp(targetZ - bot.group.position.z, -maxStep, maxStep);
+          bot.group.position.z += dz;
+          resolveBotHorizontal(bot.group.position, colliders);
+          const dx = THREE.MathUtils.clamp(bot.spawn.x - bot.group.position.x, -maxStep * 0.6, maxStep * 0.6);
+          bot.group.position.x += dx;
+          resolveBotHorizontal(bot.group.position, colliders);
         }
       }
+    }
+
+    // Separate overlapping bots so they never stack inside one another
+    for (let j = i + 1; j < bots.length; j++) {
+      const other = bots[j];
+      if (!other.alive) continue;
+      if (Math.abs(bot.group.position.y - other.group.position.y) > 1.4) continue;
+      const sx = bot.group.position.x - other.group.position.x;
+      const sz = bot.group.position.z - other.group.position.z;
+      const dSq = sx * sx + sz * sz;
+      const minSep = BOT_RADIUS * 2.05;
+      if (dSq > 1e-5 && dSq < minSep * minSep) {
+        const d = Math.sqrt(dSq);
+        const push = (minSep - d) * 0.5;
+        const nx = sx / d;
+        const nz = sz / d;
+        bot.group.position.x += nx * push;
+        bot.group.position.z += nz * push;
+        other.group.position.x -= nx * push;
+        other.group.position.z -= nz * push;
+        resolveBotHorizontal(bot.group.position, colliders);
+        resolveBotHorizontal(other.group.position, colliders);
+      }
+    }
+
+    // Vertical gravity & platform / ramp grounding so bots never float in mid-air
+    bot.vy -= BOT_GRAVITY * dt;
+    bot.group.position.y += bot.vy * dt;
+    const supportY = getBotSupportHeight(
+      bot.group.position.x,
+      bot.group.position.z,
+      bot.group.position.y,
+      colliders,
+      ramps,
+    );
+    if (bot.group.position.y <= supportY) {
+      bot.group.position.y = supportY;
+      bot.vy = 0;
     }
 
     const vx = (bot.group.position.x - prevX) / Math.max(dt, 0.001);

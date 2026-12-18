@@ -382,7 +382,7 @@ export function updateRemotePlayersFrame(
       const t = Math.min(1, p.deathTimer / 0.38);
       const easeOut = 1 - Math.pow(1 - t, 3);
       p.bodyPivot.rotation.x = -easeOut * (Math.PI / 2 - 0.08);
-      p.bodyPivot.position.y = -easeOut * 0.16;
+      p.bodyPivot.position.y = easeOut * 0.14;
       p.muzzleFlash.visible = false;
       if (p.deathTimer >= 1.3) {
         p.dying = false;

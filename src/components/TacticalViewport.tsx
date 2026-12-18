@@ -899,6 +899,8 @@ export function TacticalViewport({
         if (msg.targetId === localPlayerIdRef.current) {
           hp = 0;
           setScoped(false);
+          soundFX.playPlayerHurt();
+          callbacksRef.current.onPlayerHurt();
         } else {
           const rp = remotePlayers.get(msg.targetId);
           if (rp) {
@@ -1365,6 +1367,7 @@ export function TacticalViewport({
               pushHud();
             }
           } else {
+            soundFX.playPlayerHurt();
             callbacksRef.current.onPlayerHurt();
           }
         }
@@ -1793,10 +1796,10 @@ export function TacticalViewport({
       }
       for (const b of tacticalMap.colliders as BoxCollider[]) {
         if (
-          x + PLAYER_RADIUS * 0.6 > b.minX &&
-          x - PLAYER_RADIUS * 0.6 < b.maxX &&
-          z + PLAYER_RADIUS * 0.6 > b.minZ &&
-          z - PLAYER_RADIUS * 0.6 < b.maxZ
+          x + PLAYER_RADIUS * 0.35 > b.minX &&
+          x - PLAYER_RADIUS * 0.35 < b.maxX &&
+          z + PLAYER_RADIUS * 0.35 > b.minZ &&
+          z - PLAYER_RADIUS * 0.35 < b.maxZ
         ) {
           if (b.maxY <= currentY + 0.5 && b.maxY > highest) highest = b.maxY;
         }
@@ -2848,6 +2851,8 @@ export function TacticalViewport({
           hp > 0 && !roundBanner,
           bombState === 'planted' ? plantedWorldPos : null,
           tacticalMap.shootableWorldMeshes,
+          tacticalMap.colliders,
+          tacticalMap.ramps,
           smokeClouds,
           (_bot, origin, target, hitPlayer) => {
             soundFX.playPistolShot(0.42);

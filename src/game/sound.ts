@@ -155,16 +155,46 @@ class SoundFX {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+
+    // Low body impact thud
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.12);
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    gain.gain.setValueAtTime(0.36, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.14);
+    osc.stop(now + 0.18);
+
+    // Sharp hit snap
+    const snapOsc = ctx.createOscillator();
+    const snapGain = ctx.createGain();
+    snapOsc.type = 'sawtooth';
+    snapOsc.frequency.setValueAtTime(420, now);
+    snapOsc.frequency.exponentialRampToValueAtTime(135, now + 0.055);
+    snapGain.gain.setValueAtTime(0.14, now);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    snapOsc.connect(snapGain).connect(ctx.destination);
+    snapOsc.start(now);
+    snapOsc.stop(now + 0.065);
+
+    // Flesh/armor hit crunch noise
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1150, now);
+      filter.Q.setValueAtTime(1.4, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.34, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      noise.connect(filter).connect(nGain).connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.1);
+    }
   }
 
   public playBombBeep(urgent = false) {

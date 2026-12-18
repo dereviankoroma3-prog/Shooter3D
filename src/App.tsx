@@ -140,7 +140,18 @@ export default function App() {
     active: false,
     headshot: false,
   });
-  const [hurtFlash, setHurtFlash] = useState(false);
+  const [hurtOverlay, setHurtOverlay] = useState<{
+    vignette: number;
+    splatters: Array<{
+      id: number;
+      x: number;
+      y: number;
+      scale: number;
+      rotation: number;
+      variant: 0 | 1 | 2 | 3;
+      opacity: number;
+    }>;
+  }>({ vignette: 0, splatters: [] });
   const [flashAlpha, setFlashAlpha] = useState(0);
   const [killFeed, setKillFeed] = useState<KillFeedItem[]>([]);
   const [webglError, setWebglError] = useState('');
@@ -178,9 +189,115 @@ export default function App() {
     }, 130);
   }, []);
 
+  const hurtStateRef = useRef<{
+    rafId: number;
+    nextId: number;
+    vignetteStart: number;
+    splatters: Array<{
+      id: number;
+      x: number;
+      y: number;
+      scale: number;
+      rotation: number;
+      variant: 0 | 1 | 2 | 3;
+      createdAt: number;
+    }>;
+  }>({
+    rafId: 0,
+    nextId: 1,
+    vignetteStart: 0,
+    splatters: [],
+  });
+
   const handlePlayerHurt = useCallback(() => {
-    setHurtFlash(true);
-    window.setTimeout(() => setHurtFlash(false), 180);
+    const now = performance.now();
+    const st = hurtStateRef.current;
+    st.vignetteStart = now;
+
+    // Spawn 3 organic red blood splatter clusters biased toward screen edges (leaving center crosshair clear)
+    for (let i = 0; i < 3; i++) {
+      const edge = Math.floor(Math.random() * 4);
+      let x = 50;
+      let y = 50;
+      if (edge === 0) {
+        x = 6 + Math.random() * 88;
+        y = 5 + Math.random() * 20;
+      } else if (edge === 1) {
+        x = 6 + Math.random() * 88;
+        y = 75 + Math.random() * 20;
+      } else if (edge === 2) {
+        x = 4 + Math.random() * 20;
+        y = 8 + Math.random() * 84;
+      } else {
+        x = 76 + Math.random() * 20;
+        y = 8 + Math.random() * 84;
+      }
+      st.splatters.push({
+        id: st.nextId++,
+        x,
+        y,
+        scale: 0.78 + Math.random() * 0.62,
+        rotation: Math.random() * 360,
+        variant: (Math.floor(Math.random() * 4) as 0 | 1 | 2 | 3),
+        createdAt: now,
+      });
+    }
+    if (st.splatters.length > 12) {
+      st.splatters = st.splatters.slice(-12);
+    }
+
+    if (st.rafId) {
+      cancelAnimationFrame(st.rafId);
+    }
+
+    const SPLATTER_LIFE_MS = 1500;
+    const VIGNETTE_LIFE_MS = 450;
+
+    const step = (ts: number) => {
+      const vElapsed = ts - st.vignetteStart;
+      const vignette = vElapsed < VIGNETTE_LIFE_MS ? Math.max(0, 0.7 * (1 - vElapsed / VIGNETTE_LIFE_MS)) : 0;
+
+      const active: typeof st.splatters = [];
+      const rendered: Array<{
+        id: number;
+        x: number;
+        y: number;
+        scale: number;
+        rotation: number;
+        variant: 0 | 1 | 2 | 3;
+        opacity: number;
+      }> = [];
+
+      for (const s of st.splatters) {
+        const age = ts - s.createdAt;
+        if (age < SPLATTER_LIFE_MS) {
+          active.push(s);
+          // Hold clearly for 350ms, then smoothly fade to 0 at 1500ms
+          const fadeT = age <= 350 ? 0 : (age - 350) / (SPLATTER_LIFE_MS - 350);
+          const opacity = 0.88 * Math.pow(1 - fadeT, 1.35);
+          rendered.push({
+            id: s.id,
+            x: s.x,
+            y: s.y,
+            scale: s.scale,
+            rotation: s.rotation,
+            variant: s.variant,
+            opacity,
+          });
+        }
+      }
+
+      st.splatters = active;
+      setHurtOverlay({ vignette, splatters: rendered });
+
+      if (active.length > 0 || vignette > 0) {
+        st.rafId = requestAnimationFrame(step);
+      } else {
+        st.rafId = 0;
+      }
+    };
+
+    st.rafId = requestAnimationFrame(step);
   }, []);
 
   const flashAnimRef = useRef<{
@@ -191,7 +308,11 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    const hurtRef = hurtStateRef.current;
     return () => {
+      if (hurtRef.rafId) {
+        cancelAnimationFrame(hurtRef.rafId);
+      }
       if (flashAnimRef.current) {
         cancelAnimationFrame(flashAnimRef.current.rafId);
       }
@@ -419,14 +540,77 @@ export default function App() {
             lockRequestToken={lockToken}
           />
 
-          {/* Hurt & Flashbang Vignettes */}
-          {hurtFlash && (
-            <div
-              className="pointer-events-none fixed inset-0 z-10"
-              style={{
-                background: 'radial-gradient(circle at center, transparent 45%, rgba(220, 38, 38, 0.55) 100%)',
-              }}
-            />
+          {/* Hurt Blood Splatters & Vignette (1.5s fade) */}
+          {(hurtOverlay.vignette > 0 || hurtOverlay.splatters.length > 0) && (
+            <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+              {hurtOverlay.vignette > 0 && (
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    opacity: hurtOverlay.vignette,
+                    background:
+                      'radial-gradient(circle at center, transparent 42%, rgba(185, 28, 28, 0.65) 82%, rgba(127, 29, 29, 0.9) 100%)',
+                  }}
+                />
+              )}
+              {hurtOverlay.splatters.map((sp) => (
+                <svg
+                  key={sp.id}
+                  viewBox="0 0 120 120"
+                  className="absolute"
+                  style={{
+                    left: `${sp.x}%`,
+                    top: `${sp.y}%`,
+                    width: `${Math.round(130 * sp.scale)}px`,
+                    height: `${Math.round(130 * sp.scale)}px`,
+                    opacity: sp.opacity,
+                    transform: `translate(-50%, -50%) rotate(${sp.rotation}deg)`,
+                    filter: 'drop-shadow(0 0 6px rgba(127, 29, 29, 0.55))',
+                  }}
+                >
+                  {sp.variant === 0 && (
+                    <g fill="#b91c1c">
+                      <path d="M58 26 C70 22, 82 34, 79 48 C88 53, 85 71, 72 76 C66 89, 46 86, 40 73 C27 68, 28 49, 40 42 C41 31, 49 28, 58 26 Z" />
+                      <circle cx="93" cy="40" r="6" />
+                      <circle cx="24" cy="65" r="5" />
+                      <circle cx="77" cy="95" r="4.5" />
+                      <circle cx="38" cy="20" r="3.5" />
+                      <ellipse cx="95" cy="70" rx="7" ry="4" transform="rotate(28 95 70)" />
+                    </g>
+                  )}
+                  {sp.variant === 1 && (
+                    <g fill="#dc2626">
+                      <path d="M48 32 C63 18, 86 29, 82 47 C95 57, 83 79, 67 74 C59 92, 34 84, 37 64 C22 54, 32 34, 48 32 Z" />
+                      <circle cx="22" cy="36" r="5.5" />
+                      <circle cx="96" cy="54" r="4" />
+                      <circle cx="54" cy="100" r="5" />
+                      <ellipse cx="86" cy="23" rx="6" ry="3.5" transform="rotate(-35 86 23)" />
+                      <circle cx="25" cy="84" r="3.5" />
+                    </g>
+                  )}
+                  {sp.variant === 2 && (
+                    <g fill="#991b1b">
+                      <path d="M62 24 C78 26, 88 43, 80 57 C90 69, 76 88, 60 81 C46 92, 29 77, 36 61 C24 47, 38 25, 62 24 Z" />
+                      <circle cx="18" cy="52" r="4.5" />
+                      <circle cx="97" cy="36" r="4.5" />
+                      <circle cx="88" cy="88" r="6" />
+                      <circle cx="41" cy="16" r="4" />
+                      <ellipse cx="29" cy="91" rx="6.5" ry="3.5" transform="rotate(22 29 91)" />
+                    </g>
+                  )}
+                  {sp.variant === 3 && (
+                    <g fill="#b91c1c">
+                      <path d="M53 28 C67 21, 86 35, 81 51 C92 60, 82 81, 65 78 C54 91, 32 82, 38 65 C22 56, 33 31, 53 28 Z" />
+                      <circle cx="95" cy="64" r="5" />
+                      <circle cx="19" cy="42" r="4" />
+                      <circle cx="67" cy="14" r="4.5" />
+                      <ellipse cx="43" cy="97" rx="7" ry="4" transform="rotate(-18 43 97)" />
+                      <circle cx="90" cy="24" r="3.5" />
+                    </g>
+                  )}
+                </svg>
+              ))}
+            </div>
           )}
           {flashAlpha > 0 && (
             <div

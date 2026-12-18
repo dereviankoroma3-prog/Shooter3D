@@ -42,6 +42,7 @@ export interface BoxCollider {
   maxY: number;
   minZ: number;
   maxZ: number;
+  walkable?: boolean;
 }
 
 export interface RampCollider {
@@ -147,6 +148,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     d: number,
     material: THREE.Material,
     hasCollider = true,
+    walkable = false,
   ) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, yCenter, z);
@@ -162,6 +164,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
         maxY: yCenter + h / 2,
         minZ: z - d / 2,
         maxZ: z + d / 2,
+        walkable,
       });
     }
     return mesh;
@@ -317,7 +320,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     addBarrel(9.2, 0, -18.5);
 
     // Site A
-    addBox(24, 0.7, 16, 20, 1.4, 20, matConcrete);
+    addBox(24, 0.7, 16, 20, 1.4, 20, matConcrete, true, true);
     addRamp(9.5, 14.0, 16, 5.5, 9.5, 14.0, 0, 1.4, matConcrete);
     addBox(24.5, 2.2, 18.5, 2.4, 1.6, 2.4, matWoodCrate);
     addBox(24.5, 3.7, 18.5, 1.8, 1.4, 1.8, matWoodCrate);
@@ -329,7 +332,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     addSiteDecal(22, 1.42, 16, textures.siteADecal);
 
     // Site B
-    addBox(-24, 0.55, 16, 20, 1.1, 22, matConcrete);
+    addBox(-24, 0.55, 16, 20, 1.1, 22, matConcrete, true, true);
     addRamp(-14.0, -9.5, 16, 5.5, -9.5, -14.0, 0, 1.1, matConcrete);
     addBox(-23, 1.9, 15, 2.4, 1.6, 2.4, matWoodCrate);
     addBox(-26.5, 2.0, 19.5, 2.6, 1.8, 2.2, matMetalCrate);
@@ -344,7 +347,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     }
     addBox(24, 1.8, -8, 2.2, 3.6, 10, matWall);
     addBox(-24, 2.4, -7, 2.2, 4.8, 11, matWall);
-    addBox(0, 0.5, 29, 16, 1.0, 8, matConcrete);
+    addBox(0, 0.5, 29, 16, 1.0, 8, matConcrete, true, true);
     addBox(-4.5, 1.8, 25.5, 2.0, 1.6, 1.8, matMetalCrate);
     addBox(4.5, 1.8, 25.5, 2.0, 1.6, 1.8, matWoodCrate);
 
@@ -358,10 +361,10 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       playerSpawn: new THREE.Vector3(0, 0, -26),
       botSpawns: [
         { x: 0, y: 0, z: 16.5, patrolRange: 4.5, axis: 'x', zoneName: 'Мід' },
-        { x: 21.5, y: 1.4, z: 14.5, patrolRange: 3.8, axis: 'x', zoneName: 'Плент A' },
-        { x: -21.5, y: 1.1, z: 13.5, patrolRange: 3.6, axis: 'z', zoneName: 'Плент B' },
-        { x: 0, y: 1.0, z: 28.5, patrolRange: 5.0, axis: 'x', zoneName: 'Балкон CT' },
-        { x: 27.5, y: 0, z: -2.0, patrolRange: 4.0, axis: 'z', zoneName: 'Лонг A' },
+        { x: 21.5, y: 1.4, z: 14.2, patrolRange: 3.4, axis: 'x', zoneName: 'Плент A' },
+        { x: -19.8, y: 1.1, z: 13.0, patrolRange: 3.2, axis: 'z', zoneName: 'Плент B' },
+        { x: 0, y: 1.0, z: 28.5, patrolRange: 4.8, axis: 'x', zoneName: 'Балкон CT' },
+        { x: 27.5, y: 0, z: -1.0, patrolRange: 3.5, axis: 'z', zoneName: 'Лонг A' },
       ],
       siteZones: {
         A: { label: 'A', x: 22, y: 1.4, z: 16, radius: 5.5 },
@@ -425,7 +428,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     }
 
     // Central Mid Cooling Bridge + Twin Silos
-    addBox(0, 1.0, 0, 12, 2.0, 12, matConcrete);
+    addBox(0, 1.0, 0, 12, 2.0, 12, matConcrete, true, true);
     addRamp(-10.5, -6.0, 0, 5.0, -10.5, -6.0, 0, 2.0, matConcrete);
     addRamp(6.0, 10.5, 0, 5.0, 10.5, 6.0, 0, 2.0, matConcrete);
     // Overhead steel gantry beam
@@ -443,7 +446,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     }
 
     // Site A (East Turbine Hall): raised steel deck y = 1.6 + twin shipping containers
-    addBox(25, 0.8, 18, 22, 1.6, 22, matConcrete);
+    addBox(25, 0.8, 18, 22, 1.6, 22, matConcrete, true, true);
     addRamp(9.5, 14.0, 18, 5.6, 9.5, 14.0, 0, 1.6, matConcrete);
     addBox(24, 2.9, 14, 6.2, 2.6, 2.8, matBlueContainer);
     addBox(28, 2.9, 22, 2.8, 2.6, 6.0, matMetalCrate);
@@ -452,7 +455,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     addSiteDecal(23, 1.62, 18.5, textures.siteADecal);
 
     // Site B (West Cargo Dock): elevated y = 1.0 + staggered containers
-    addBox(-25, 0.5, 16, 22, 1.0, 24, matConcrete);
+    addBox(-25, 0.5, 16, 22, 1.0, 24, matConcrete, true, true);
     addRamp(-14.0, -10.0, 16, 5.5, -10.0, -14.0, 0, 1.0, matConcrete);
     addBox(-23, 2.3, 12, 2.8, 2.6, 6.4, matBlueContainer);
     addBox(-29, 2.3, 20, 6.0, 2.6, 2.8, matMetalCrate);
@@ -468,7 +471,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     addBox(4.5, 2.8, -1.5, 2.0, 1.6, 2.0, matWoodCrate);
 
     // CT Overlook
-    addBox(0, 0.6, 30, 18, 1.2, 8, matConcrete);
+    addBox(0, 0.6, 30, 18, 1.2, 8, matConcrete, true, true);
     addBox(-3, 2.0, 27, 2.4, 1.6, 2.0, matBlueContainer);
     addBox(4, 2.0, 27, 2.2, 1.6, 2.0, matMetalCrate);
 
@@ -481,10 +484,10 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
       barrels,
       playerSpawn: new THREE.Vector3(0, 0, -28),
       botSpawns: [
-        { x: 0, y: 2.0, z: 0, patrolRange: 4.0, axis: 'x', zoneName: 'Місток Мід' },
-        { x: 22, y: 1.6, z: 18, patrolRange: 4.0, axis: 'z', zoneName: 'Турбінний A' },
-        { x: -24, y: 1.0, z: 17, patrolRange: 3.8, axis: 'x', zoneName: 'Док B' },
-        { x: 0, y: 1.2, z: 30.5, patrolRange: 5.5, axis: 'x', zoneName: 'База CT' },
+        { x: 0, y: 2.0, z: 0, patrolRange: 3.5, axis: 'x', zoneName: 'Місток Мід' },
+        { x: 22.5, y: 1.6, z: 19.2, patrolRange: 2.8, axis: 'x', zoneName: 'Турбінний A' },
+        { x: -19.5, y: 1.0, z: 17.5, patrolRange: 2.6, axis: 'x', zoneName: 'Док B' },
+        { x: 0, y: 1.2, z: 30.5, patrolRange: 5.0, axis: 'x', zoneName: 'База CT' },
         { x: 26, y: 0, z: -12, patrolRange: 4.5, axis: 'z', zoneName: 'Східний цех' },
       ],
       siteZones: {
@@ -553,7 +556,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
   addBox(5, 1.0, -16, 2.2, 2.0, 2.2, matMetalCrate);
 
   // Site A: Elevated Rooftop Terrace (y = 1.5)
-  addBox(24, 0.75, 17, 20, 1.5, 20, matConcrete);
+  addBox(24, 0.75, 17, 20, 1.5, 20, matConcrete, true, true);
   addRamp(11.5, 14.5, 17, 5.2, 11.5, 14.5, 0, 1.5, matTerracotta);
   addBox(22, 2.3, 14, 2.4, 1.6, 2.4, matWoodCrate);
   addBox(27, 2.3, 19, 2.6, 1.6, 2.2, matTerracotta);
@@ -562,7 +565,7 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
   addSiteDecal(23, 1.52, 17, textures.siteADecal);
 
   // Site B: Vault Courtyard (y = 0.8)
-  addBox(-24, 0.4, 17, 20, 0.8, 20, matConcrete);
+  addBox(-24, 0.4, 17, 20, 0.8, 20, matConcrete, true, true);
   addRamp(-14.5, -11.5, 17, 5.2, -11.5, -14.5, 0, 0.8, matTerracotta);
   addBox(-22, 1.6, 15, 2.4, 1.6, 2.4, matMetalCrate);
   addBox(-26, 1.7, 20, 2.6, 1.8, 2.2, matWoodCrate);
@@ -586,9 +589,9 @@ export function buildTacticalMap(mapId: MapId, textures: MapTexturePack): Tactic
     playerSpawn: new THREE.Vector3(0, 0, -26),
     botSpawns: [
       { x: 0, y: 0, z: 12.5, patrolRange: 4.5, axis: 'x', zoneName: 'Площа Мід' },
-      { x: 23, y: 1.5, z: 17, patrolRange: 3.6, axis: 'z', zoneName: 'Тераса A' },
-      { x: -23, y: 0.8, z: 17, patrolRange: 3.8, axis: 'x', zoneName: 'Дворик B' },
-      { x: 0, y: 0, z: 22, patrolRange: 5.2, axis: 'x', zoneName: 'Ворота CT' },
+      { x: 24.4, y: 1.5, z: 17.5, patrolRange: 2.8, axis: 'z', zoneName: 'Тераса A' },
+      { x: -23, y: 0.8, z: 17.6, patrolRange: 3.4, axis: 'x', zoneName: 'Дворик B' },
+      { x: 0, y: 0, z: 18.5, patrolRange: 4.5, axis: 'x', zoneName: 'Ворота CT' },
       { x: 24, y: 0, z: -8, patrolRange: 4.0, axis: 'z', zoneName: 'Східний провулок' },
     ],
     siteZones: {
