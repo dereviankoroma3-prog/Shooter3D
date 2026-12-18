@@ -469,9 +469,12 @@ export function GameWebsite({
                     <button
                       type="button"
                       onClick={onCreateRoom}
-                      className="w-full py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-bold transition-colors cursor-pointer"
+                      disabled={mpState.status === 'connecting'}
+                      className="w-full py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-55 text-stone-950 text-xs font-bold transition-colors cursor-pointer disabled:cursor-wait"
                     >
-                      Створити кімнату та згенерувати код
+                      {mpState.status === 'connecting'
+                        ? 'Створення кімнати...'
+                        : 'Створити кімнату та згенерувати код'}
                     </button>
                   </div>
 
@@ -533,10 +536,12 @@ export function GameWebsite({
                     <button
                       type="button"
                       onClick={onJoinRoom}
-                      disabled={!joinCodeInput.trim()}
+                      disabled={!joinCodeInput.trim() || mpState.status === 'connecting'}
                       className="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-stone-950 text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
-                      Увійти в команду по коду
+                      {mpState.status === 'connecting'
+                        ? 'Підключення до кімнати...'
+                        : 'Увійти в команду по коду'}
                     </button>
                   </div>
                 </div>
